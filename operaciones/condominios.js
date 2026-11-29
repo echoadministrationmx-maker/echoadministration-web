@@ -103,7 +103,7 @@ async function vHistorialM60() {
   const rows=d.filas||[];
   $('vista').innerHTML=`<div class="card">
     <div class="chead"><h2>Mensualidades y fondo CADU</h2><button class="btn sm" id="nuevoPagoDesdeHistorial">Registrar pago</button><span class="pill p-blue">${Number(d.total)} registros</span></div>
-    <p class="sub">Historial del archivo A11 CONTROL PAGOS Ac.xlsx. Cada $500 corresponde a una mensualidad pagada; el fondo de $1,500 corresponde a CADU. El archivo indica el periodo, pero no la fecha exacta de pago. Desde octubre de 2026 se clasificaron las mensualidades como pagadas a la nueva administración. Puedes corregir el destinatario de cada una.</p>
+    <p class="sub">Los pagos importados del archivo A11 CONTROL PAGOS Ac.xlsx corresponden a CADU, incluidos los periodos de octubre a diciembre de 2026. Cada $500 es una mensualidad marcada y el fondo de $1,500 se mantiene aparte. El archivo no indica la fecha exacta de pago. Los pagos nuevos registrados en esta página se distinguen por su fecha real y destinatario.</p>
     <form id="filtrarHistorialM60" class="grid g3" style="margin-top:14px">
       <div><label for="histAnio">Periodo</label><select id="histAnio">
         ${[2026,2025,2024,2023,2022,0].map(y=>`<option value="${y}" ${f.anio===y?'selected':''}>${y||'Fondo CADU'}</option>`).join('')}</select></div>

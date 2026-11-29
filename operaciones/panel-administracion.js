@@ -182,11 +182,13 @@ async function vCobranzaM60() {
   const filtrados=units.filter(u=>(!filtroM60.edificio||u.edificio===filtroM60.edificio)&&(!filtroM60.busqueda||coincideM60(u,filtroM60.busqueda)));
   const pagados=filtrados.filter(u=>u.pagos?.[String(mes)]);
   const visibles=filtrados.filter(u=>filtroM60.estado==='todos'||(filtroM60.estado==='pagado'?Boolean(u.pagos?.[String(mes)]):!u.pagos?.[String(mes)]));
-  const monto=pagados.length*500,ideal=filtrados.length*500,pct=porcentajeM60(pagados.length,filtrados.length);
+  const pagosCadu=pagados.filter(u=>u.pagos[String(mes)].destino==='CADU');
+  const pagosNueva=pagados.filter(u=>u.pagos[String(mes)].destino==='Nueva administración');
+  const ideal=filtrados.length*500,pct=porcentajeM60(pagados.length,filtrados.length);
   const prev=mes>1?filtrados.filter(u=>u.pagos?.[String(mes-1)]).length:null;
   const porEdificio=edificiosM60(filtrados).map(e=>{const grupo=filtrados.filter(u=>u.edificio===e),n=grupo.filter(u=>u.pagos?.[String(mes)]).length;
     return {e,grupo,n,p:porcentajeM60(n,grupo.length)};});
-  $('vista').innerHTML=`<div class="card"><div class="chead"><div style="flex:1"><h2>Cobranza mensual · Manzanas 60 y 61</h2><p class="sub">La cobertura se calcula con pagos marcados para el periodo, no con fechas bancarias desconocidas. Una marca ausente requiere revisión.</p></div><button class="btn gh sm" id="cobM60Anual">Seguimiento anual</button></div>
+  $('vista').innerHTML=`<div class="card"><div class="chead"><div style="flex:1"><h2>Cobranza mensual · Manzanas 60 y 61</h2><p class="sub">El Excel recibido registra pagos hechos a CADU, incluso en octubre, noviembre y diciembre de 2026. Se muestran aparte de los pagos nuevos a la administración. Una marca ausente requiere revisión.</p></div><button class="btn gh sm" id="cobM60Anual">Seguimiento anual</button></div>
     <form id="filtroCobM60" class="grid g3">
       <div><label for="cobM60Anio">Año</label><select id="cobM60Anio">${[2022,2023,2024,2025,2026,2027,2028].map(y=>`<option ${anio===y?'selected':''}>${y}</option>`).join('')}</select></div>
       <div><label for="cobM60Mes">Mes</label><select id="cobM60Mes">${MES.slice(1).map((m,i)=>`<option value="${i+1}" ${mes===i+1?'selected':''}>${esc(m)}</option>`).join('')}</select></div>
@@ -195,18 +197,23 @@ async function vCobranzaM60() {
       <div><label for="cobM60Estado">Estado del mes</label><select id="cobM60Estado"><option value="todos">Todos</option><option value="pagado" ${filtroM60.estado==='pagado'?'selected':''}>Pago registrado</option><option value="sin_registro" ${filtroM60.estado==='sin_registro'?'selected':''}>Por verificar</option></select></div>
       <div class="acts m60-filter-actions"><button class="btn sm">Aplicar</button><button type="button" class="btn gh sm" id="limpiarCobM60">Limpiar</button></div>
     </form></div>
-    <div class="card m60-hero"><span>Cobertura del periodo · ${esc(MES[mes])} ${anio}</span><strong>${pct}%</strong><p>${pagados.length} de ${filtrados.length} unidades con pago registrado</p><div class="m60-track"><span style="width:${pct}%"></span></div></div>
+    <div class="card m60-hero"><span>Pagos registrados para ${esc(MES[mes])} ${anio}</span><strong>${pct}%</strong><p>${pagados.length} de ${filtrados.length} unidades · ${pagosCadu.length} a CADU · ${pagosNueva.length} a nueva administración</p><div class="m60-track"><span style="width:${pct}%"></span></div></div>
     <div class="kpis m60-kpis">
       ${kpiPanel('Meta de referencia',money(ideal))}
-      ${kpiPanel('Mensualidades marcadas',money(monto))}
+      ${kpiPanel('Pagos del Excel a CADU',money(pagosCadu.length*500))}
+      ${kpiPanel('Registrado a nueva administración',money(pagosNueva.length*500))}
       ${kpiPanel('Sin pago registrado',filtrados.length-pagados.length)}
       ${kpiPanel('Pagaron el mes anterior',prev===null?'Consulta diciembre por separado':prev)}
     </div>
-    <div class="card"><h3>Mes por mes · ${anio}</h3><p class="sub">Meta de referencia = unidades activas × $500. No es un saldo exigible ni una factura emitida.</p>
+    <div class="card"><h3>Mes por mes · ${anio}</h3><p class="sub">Meta de referencia = unidades activas × $500. Las marcas del Excel corresponden a CADU y no representan dinero recibido por Echo.</p>
       ${MES.slice(1).map((nombre,i)=>{const n=filtrados.filter(u=>u.pagos?.[String(i+1)]).length,p=porcentajeM60(n,filtrados.length);
-        return `<div class="m60-month-row"><div><b>${esc(nombre)}</b><small> · ${n}/${filtrados.length} unidades</small></div><span>${p}% · ${money(n*500)} de ${money(ideal)}</span><div class="m60-track"><span style="width:${p}%"></span></div></div>`;}).join('')}</div>
-    <div class="card"><h3>Recaudación por edificio · ${esc(MES[mes])}</h3>
-      ${porEdificio.map(x=>`<div class="m60-month-row"><div><b>${esc(x.e)}</b><small> · ${x.n}/${x.grupo.length} unidades</small></div><span>${x.p}% · ${money(x.n*500)}</span><div class="m60-track"><span style="width:${x.p}%"></span></div></div>`).join('')||'<p class="sub">Sin edificios para estos filtros.</p>'}</div>
+        const cadu=filtrados.filter(u=>u.pagos?.[String(i+1)]?.destino==='CADU').length;
+        const nueva=filtrados.filter(u=>u.pagos?.[String(i+1)]?.destino==='Nueva administración').length;
+        return `<div class="m60-month-row"><div><b>${esc(nombre)}</b><small> · ${n}/${filtrados.length} unidades</small></div><span>${p}% · CADU ${money(cadu*500)} · Nueva administración ${money(nueva*500)}</span><div class="m60-track"><span style="width:${p}%"></span></div></div>`;}).join('')}</div>
+    <div class="card"><h3>Pagos registrados por edificio · ${esc(MES[mes])}</h3>
+      ${porEdificio.map(x=>{const c=x.grupo.filter(u=>u.pagos?.[String(mes)]?.destino==='CADU').length;
+        const n=x.grupo.filter(u=>u.pagos?.[String(mes)]?.destino==='Nueva administración').length;
+        return `<div class="m60-month-row"><div><b>${esc(x.e)}</b><small> · ${x.n}/${x.grupo.length} unidades</small></div><span>${x.p}% · CADU ${money(c*500)} · Nueva administración ${money(n*500)}</span><div class="m60-track"><span style="width:${x.p}%"></span></div></div>`;}).join('')||'<p class="sub">Sin edificios para estos filtros.</p>'}</div>
     <div class="card"><h3>Unidades · ${visibles.length} resultados</h3><div class="cond-tabla"><table><thead><tr><th>Unidad</th><th>Titular</th><th>Periodo</th><th>Estado</th><th>Se pagó a</th></tr></thead><tbody>
       ${visibles.map(u=>{const p=u.pagos?.[String(mes)];return `<tr><td>${esc(u.edificio)}-${esc(u.numero)}</td><td>${esc(u.nombre||'—')}</td><td>${esc(MES[mes])} ${anio}</td><td>${p?'✓ Marcado':'Por verificar'}</td><td>${p?esc(p.destino):'—'}</td></tr>`;}).join('')}</tbody></table></div>
       ${visibles.length?'':'<p class="sub">Sin unidades para estos filtros.</p>'}</div>`;
@@ -322,7 +329,7 @@ async function vDescuentosM60() {
       <p class="sub">${actuales.length} de ${panel.unidades.length} unidades sin marca para este mes. Esto requiere verificar el estado de cuenta; no equivale a una deuda confirmada.</p>
       <div class="cond-tabla"><table><thead><tr><th>Unidad</th><th>Propietario</th><th>Estado</th><th></th></tr></thead><tbody>${actuales.map(u=>`<tr><td>${esc(u.edificio)}-${esc(u.numero)}</td><td>${esc(u.nombre||'Sin titular')}</td><td>${convenioActivo.has(u.id)?'Convenio activo':'Por verificar'}</td><td><button type="button" class="btn gh sm" data-conv-unidad="${Number(u.id)}">Revisar convenio</button></td></tr>`).join('')}</tbody></table></div>
       ${actuales.length?'':'<p class="sub">Todas las unidades tienen un pago marcado para este mes.</p>'}</div>
-    <div class="card"><h3>Planes y convenios</h3><p class="sub">Pago anual anticipado con 10% de descuento. Las otras dos opciones se configuran antes de activarlas.</p>
+    <div class="card"><h3>Planes y convenios</h3><p class="sub">Las tres opciones son editables por la administración. Revisa el porcentaje y la vigencia antes de ofrecer cada una.</p>
       <div class="m60-plan-grid">${acuerdos.planes.map(p=>`<div class="m60-plan"><h4>${esc(p.titulo)}</h4><p class="sub">${esc(p.descripcion)}</p><p class="sub">${esc(p.descuento_porcentaje)}% · ${p.activo?'Disponible':'Borrador'}</p></div>`).join('')}</div>
       <div class="acts"><button class="btn gh sm" id="verConveniosDesdeDesc">Configurar planes y ver convenios (${acuerdos.convenios.length})</button></div></div>
     <div class="card"><h3>Propuestas guardadas</h3>${d.descuentos.length?d.descuentos.map(x=>`<div class="item">
@@ -358,15 +365,17 @@ async function vConveniosM60() {
   if(condominio!==condominioActivo||V!=='convenios-m60')return;
   const unidades=panel.unidades||[],edificios=edificiosM60(unidades);
   const activos=d.convenios.filter(c=>c.estado==='activo');
+  const anual=d.planes.find(p=>p.id===1);
+  const anualMonto=anual?6000*(1-Number(anual.descuento_porcentaje)/100):6000;
   $('vista').innerHTML=`<div class="card"><h2>Convenios · Manzanas 60 y 61</h2><p class="sub">Documenta acuerdos confirmados por unidad. Los importes de deuda se verifican antes de capturarlos; un mes sin registro por sí solo no demuestra adeudo.</p></div>
     <div class="kpis m60-kpis">${kpiPanel('Convenios activos',activos.length)}${kpiPanel('Registrados en total',d.convenios.length)}${kpiPanel('Monto acordado activo',money(activos.reduce((n,c)=>n+Number(c.monto_acordado),0)))}</div>
-    <div class="card"><h3>Tres opciones de oferta</h3><p class="sub">La opción anual tiene 10% autorizado: 12 cuotas de $500 = $6,000; pago anticipado con descuento = $5,400. Configura las otras dos antes de ofrecerlas.</p>
+    <div class="card"><h3>Tres opciones de oferta</h3><p class="sub">Las tres opciones se pueden editar y activar por separado. Con el porcentaje actual, 12 cuotas de $500 (${money(6000)}) quedan en ${money(anualMonto)} para el pago anual anticipado. Revisa las condiciones antes de guardar.</p>
       <div class="m60-plan-grid">${d.planes.map(p=>`<form class="m60-plan" data-plan-id="${p.id}"><h4>Opción ${p.id}</h4>
         <label>Título</label><input name="titulo" maxlength="100" value="${esc(p.titulo)}" required>
         <label>Condiciones</label><textarea name="descripcion" maxlength="1000" required>${esc(p.descripcion)}</textarea>
-        <label>Descuento (%)</label><input name="descuento" type="number" min="0" max="100" step="0.01" value="${Number(p.descuento_porcentaje)}" ${p.id===1?'readonly':''} required>
-        <label>Estado</label><select name="activo" ${p.id===1?'disabled':''}><option value="false" ${!p.activo?'selected':''}>Borrador</option><option value="true" ${p.activo?'selected':''}>Disponible</option></select>
-        <div class="acts"><button class="btn sm">Guardar opción</button></div></form>`).join('')}</div></div>
+        <label>Descuento (%)</label><input name="descuento" type="number" min="0" max="100" step="0.01" value="${Number(p.descuento_porcentaje)}" required>
+        <label>Estado</label><select name="activo"><option value="false" ${!p.activo?'selected':''}>Borrador</option><option value="true" ${p.activo?'selected':''}>Disponible</option></select>
+        <div class="acts"><button class="btn sm">Guardar opción</button></div><p class="sub" data-plan-estado role="status"></p></form>`).join('')}</div></div>
     <div class="card"><h3>Registrar convenio</h3><form id="nuevoConvenioM60" class="grid g2">
       <div><label>Letra / edificio</label><select id="convEdificioM60" required><option value="">Selecciona edificio</option>${edificios.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join('')}</select></div>
       <div><label>Unidad</label><select id="convUnidadM60" required disabled><option value="">Selecciona edificio primero</option></select></div>
@@ -388,8 +397,8 @@ async function vConveniosM60() {
   if(unidadConvenioM60){const u=unidades.find(x=>x.id===unidadConvenioM60);unidadConvenioM60=null;
     if(u){$('convEdificioM60').value=u.edificio;listar();$('convUnidadM60').value=String(u.id);}}
   $('vista').querySelectorAll('[data-plan-id]').forEach(form=>form.onsubmit=async e=>{e.preventDefault();const b=form.querySelector('button');b.disabled=true;
-    try{await guardar({accion:'plan',id:form.dataset.planId,titulo:form.elements.titulo.value.trim(),descripcion:form.elements.descripcion.value.trim(),descuento:form.elements.descuento.value,activo:form.dataset.planId==='1'?true:form.elements.activo.value==='true'});toast('Opción actualizada','good');}
-    catch(error){toast(error.message,'err');b.disabled=false;}});
+    try{await guardar({accion:'plan',id:form.dataset.planId,titulo:form.elements.titulo.value.trim(),descripcion:form.elements.descripcion.value.trim(),descuento:form.elements.descuento.value,activo:form.elements.activo.value==='true'});toast('Opción actualizada','good');}
+    catch(error){form.querySelector('[data-plan-estado]').textContent=error.message;b.disabled=false;}});
   $('nuevoConvenioM60').onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;
     try{await guardar({accion:'crear',unidad:$('convUnidadM60').value,plan:$('convPlanM60').value,saldo:$('convSaldoM60').value,monto:$('convMontoM60').value,abono:$('convAbonoM60').value,fecha:$('convFechaM60').value,condiciones:$('convCondicionesM60').value});toast('Convenio guardado','good');}
     catch(error){$('estadoConvenioM60').textContent=error.message;b.disabled=false;}};
