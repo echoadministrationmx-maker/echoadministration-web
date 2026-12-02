@@ -95,6 +95,7 @@ td{padding:9px 6px;border-bottom:1px solid var(--silver);vertical-align:middle}
     </form>
     <p id="lerr" role="alert" style="color:var(--warn);font-weight:600;font-size:.85rem;margin-top:12px"></p>
     <p class="sub" style="margin-top:14px">¿No tienes usuario? Pídelo a la administración de Echo.</p>
+    <p class="sub"><a href="/privacidad" target="_blank" rel="noopener">Aviso de privacidad</a> · <a href="/terminos" target="_blank" rel="noopener">Términos</a></p>
   </div>
 </div>
 
@@ -143,10 +144,37 @@ async function cargar(){
   if(!d.ok)throw new Error(d.error||'No se pudo cargar.');
   D=d;
 }
-const edificios=()=>[...new Set(D.unidades.map(u=>u.edificio))].sort((a,b)=>a.localeCompare(b,'es',{numeric:true}));
+const edificios=()=>(D.resumen||[]).map(e=>e.edificio).sort((a,b)=>a.localeCompare(b,'es',{numeric:true}));
+const detalle=()=>Boolean(D.perfil&&D.perfil.ver_detalle);
+// Totales por mes desde el resumen por edificio (no requiere datos por departamento).
+function stats(m,ed){const rs=(D.resumen||[]).filter(e=>!ed||e.edificio===ed);
+  return {pag:rs.reduce((n,e)=>n+Number(e.pagados?.[String(m)]||0),0),total:rs.reduce((n,e)=>n+Number(e.total||0),0)};}
 const enFiltro=u=>!F.edificio||u.edificio===F.edificio;
 const pagado=(u,m)=>u.pagos&&u.pagos[String(m)];
 const mesesVisibles=()=>F.anio<Number(hoyCancun.slice(0,4))?12:Number(hoyCancun.slice(5,7));
+
+/* ---------- CONFIDENCIALIDAD ---------- */
+function aceptarConfidencialidad(){return new Promise(res=>{
+  const box=document.createElement('div');box.className='login';box.id='confid';
+  box.innerHTML=`<div class="card"><h2>Compromiso de confidencialidad</h2>
+  <p>Como representante tendrás acceso a información del condominio que incluye datos de otros condóminos. Al continuar te comprometes a:</p>
+  <ol style="padding-left:20px;line-height:1.5">
+   <li>Usar la información solo para tus funciones de representación ante la administración y la asamblea.</li>
+   <li>No publicar, reenviar, fotografiar ni compartir por WhatsApp u otro medio estados de pago, adeudos o datos de ningún departamento.</li>
+   <li>No compartir tu usuario ni tu contraseña.</li>
+   <li>Avisar a la administración si dejas el cargo, para retirar tu acceso.</li>
+  </ol>
+  <p class="sub">El tratamiento de datos se rige por el <a href="/privacidad" target="_blank" rel="noopener">aviso de privacidad de Echo</a> y la Ley Federal de Protección de Datos Personales en Posesión de los Particulares. El incumplimiento puede generar responsabilidad personal.</p>
+  <label style="display:flex;gap:10px;align-items:flex-start;font-weight:600"><input type="checkbox" id="chkConf" style="width:auto;margin-top:3px"> Leí y acepto este compromiso.</label>
+  <div class="acts"><button class="btn" id="okConf" disabled>Aceptar y entrar</button><button class="btn gh" id="noConf">Salir</button></div></div>`;
+  $('login').classList.add('hide');document.body.prepend(box);
+  $('chkConf').onchange=()=>{$('okConf').disabled=!$('chkConf').checked;};
+  $('noConf').onclick=()=>location.reload();
+  $('okConf').onclick=async()=>{$('okConf').disabled=true;
+    try{const r=await rpc('pg_rep_accion',{p_user:C.u,p_password:C.p,p_cambio:{accion:'aceptar_confidencialidad'}});
+      if(!r.ok)throw new Error(r.error);await cargar();box.remove();res(true);}
+    catch(e){toast(e.message,'err');$('okConf').disabled=false;}};
+});}
 
 /* ---------- LOGIN ---------- */
 $('fLogin').onsubmit=async e=>{
@@ -154,6 +182,7 @@ $('fLogin').onsubmit=async e=>{
   try{
     C={u:$('u').value.trim().toLowerCase(),p:$('p').value};
     await cargar();
+    if(D.requiere_confidencialidad&&!(await aceptarConfidencialidad()))return;
     $('login').classList.add('hide');$('app').classList.remove('hide');
     const pf=D.perfil;
     $('quien').textContent=pf.nombre;
@@ -184,22 +213,22 @@ function enlazarFiltro(){
 
 /* ---------- RESUMEN ---------- */
 function vInicio(){
-  const us=D.unidades.filter(enFiltro),m=F.mes,pag=us.filter(u=>pagado(u,m)).length,p=pct(pag,us.length);
+  const us=D.unidades.filter(enFiltro),m=F.mes,st=stats(m,F.edificio),pag=st.pag,p=pct(pag,st.total);
   const conv=us.filter(u=>u.convenio).length,cuota=Number(D.pago?.cuota||500);
   const abiertos=D.incidencias.filter(i=>i.estado!=='resuelta'&&enFiltro(i)).length;
-  const prev=m>1?us.filter(u=>pagado(u,m-1)).length:null;
-  const porEd=edificios().filter(e=>!F.edificio||e===F.edificio).map(e=>{const g=D.unidades.filter(u=>u.edificio===e),n=g.filter(u=>pagado(u,m)).length;return{e,n,t:g.length,p:pct(n,g.length)};}).sort((a,b)=>b.p-a.p);
-  const tendencia=Array.from({length:12},(_,i)=>{const n=us.filter(u=>pagado(u,i+1)).length;return{m:i+1,n,p:pct(n,us.length)};});
+  const prev=m>1?stats(m-1,F.edificio).pag:null;
+  const porEd=edificios().filter(e=>!F.edificio||e===F.edificio).map(e=>{const x=stats(m,e);return{e,n:x.pag,t:x.total,p:pct(x.pag,x.total)};}).sort((a,b)=>b.p-a.p);
+  const tendencia=Array.from({length:12},(_,i)=>{const x=stats(i+1,F.edificio);return{m:i+1,n:x.pag,p:pct(x.pag,x.total)};});
   $('vista').innerHTML=`
     ${D.avisos[0]?`<div class="card" style="border-left:4px solid var(--${D.avisos[0].tipo==='urgente'?'warn':D.avisos[0].tipo==='alerta'?'amber':'blue'})"><b>📢 ${esc(D.avisos[0].titulo)}</b><p class="sub">${esc(D.avisos[0].mensaje).slice(0,220)}${D.avisos[0].mensaje.length>220?'…':''}</p></div>`:''}
     <div class="card">${filtroMes()}</div>
     <div class="card hero"><div style="opacity:.85;font-weight:600">Cuotas registradas · ${MES[m]} ${F.anio}${F.edificio?' · '+esc(F.edificio):''}</div>
-      <div class="big">${p}%</div><div>${pag} de ${us.length} departamentos al corriente este mes</div>
+      <div class="big">${p}%</div><div>${pag} de ${st.total} departamentos con pago registrado</div>
       <div class="track"><span style="width:${p}%"></span></div></div>
     <div class="kpis">
-      <div class="kpi"><div class="l">Por verificar este mes</div><div class="v">${us.length-pag}</div></div>
+      <div class="kpi"><div class="l">Por verificar este mes</div><div class="v">${st.total-pag}</div></div>
       <div class="kpi"><div class="l">Recaudación de referencia</div><div class="v">${money(pag*cuota)}</div></div>
-      <div class="kpi"><div class="l">Mes anterior</div><div class="v">${prev===null?'—':pct(prev,us.length)+'%'}</div></div>
+      <div class="kpi"><div class="l">Mes anterior</div><div class="v">${prev===null?'—':pct(prev,st.total)+'%'}</div></div>
       <div class="kpi"><div class="l">Reportes abiertos</div><div class="v">${abiertos}</div></div>
     </div>
     ${porEd.length>1?`<div class="card"><h3>Edificios · ${MES[m]}</h3><p class="sub">Del más al menos cumplido.</p>
@@ -223,6 +252,14 @@ function compartirPago(){const t=textoPago();
 /* ---------- UNIDADES ---------- */
 function vUnidades(){
   const m=F.mes,vis=mesesVisibles();
+  if(!detalle()){
+    $('vista').innerHTML=`<div class="card">${filtroMes()}</div>
+      <div class="card"><h3>Edificios · % con pago registrado</h3><p class="sub">Para proteger los datos de cada condómino aquí ves totales por edificio. El estado por departamento solo se habilita si la asamblea lo autoriza (Ley de Propiedad en Condominio de Quintana Roo, art. 69); pídelo a la administración con el acta.</p>
+      <div class="tabla"><table><thead><tr><th>Edificio</th>${Array.from({length:vis},(_,i)=>`<th>${MES[i+1].slice(0,3)}</th>`).join('')}</tr></thead><tbody>
+      ${edificios().filter(e=>!F.edificio||e===F.edificio).map(e=>`<tr><td><b>${esc(e)}</b></td>${Array.from({length:vis},(_,i)=>{const x=stats(i+1,e);return `<td>${pct(x.pag,x.total)}%</td>`;}).join('')}</tr>`).join('')}
+      </tbody></table></div></div>`;
+    enlazarFiltro();return;
+  }
   const us=D.unidades.filter(enFiltro).filter(u=>F.estado==='todos'||(F.estado==='pagado'?pagado(u,m):!pagado(u,m)));
   $('vista').innerHTML=`<div class="card">${filtroMes()}
     <label for="fEst">Mostrar</label><select id="fEst"><option value="todos">Todos</option><option value="pagado" ${F.estado==='pagado'?'selected':''}>Al corriente en ${MES[m]}</option><option value="pendiente" ${F.estado==='pendiente'?'selected':''}>Por verificar en ${MES[m]}</option></select>

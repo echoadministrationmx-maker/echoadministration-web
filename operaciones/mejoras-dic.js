@@ -215,7 +215,7 @@ function pintarRepresentantes(condominio,d){
   const cubiertos=new Set(reps.filter(r=>r.activo&&r.rol==='edificio').map(r=>r.alcance));
   const url=location.origin+'/representantes';
   $('vista').innerHTML=`<div class="card"><h2>Representantes de manzana y edificio</h2>
-    <p class="sub">Cada presidente de edificio ve solo su edificio; el comité de manzana ve todos los edificios de su manzana. Ven el % de cuotas, el estado por departamento (solo iniciales), avisos y reportes, y pueden subir archivos y reportar incidencias. No ven importes de convenios ni datos de contacto.</p>
+    <p class="sub">Cada presidente de edificio ve solo su edificio; el comité de manzana ve todos los edificios de su manzana. Ven el % de cuotas por edificio, avisos y reportes, y pueden subir archivos y reportar incidencias. El estado por departamento (con iniciales) solo se activa por representante y con referencia al acta de asamblea que lo autoriza. Al entrar por primera vez aceptan un compromiso de confidencialidad. Tras 5 intentos fallidos el acceso se bloquea 15 minutos.</p>
     <div class="copy" style="margin-top:12px;display:flex;gap:8px;align-items:center;background:var(--silver);padding:9px 11px;border-radius:10px"><code style="flex:1">${esc(url)}</code><button class="btn gh sm" id="copiarUrlRep">Copiar liga</button></div></div>
     <div class="kpis m60-kpis">${kpiPanel('Representantes activos',reps.filter(r=>r.activo).length)}${kpiPanel('Edificios con presidente',cubiertos.size+' / '+eds.length)}${kpiPanel('Han entrado alguna vez',reps.filter(r=>r.ultimo_acceso).length)}</div>
     <div class="card"><h3>Dar de alta</h3><form id="fRepNuevo" class="grid g2">
@@ -225,8 +225,9 @@ function pintarRepresentantes(condominio,d){
       <div><label for="repAlcance">Edificio / manzana</label><select id="repAlcance"></select></div>
       <div><label for="repUsuario">Usuario</label><input id="repUsuario" maxlength="44" placeholder="r60.nombre.apellido" required></div>
       <div class="acts"><button class="btn">Crear acceso</button></div></form><p class="sub" id="repEstado" role="status"></p></div>
-    <div class="card"><h3>Accesos</h3>${reps.length?`<div class="cond-tabla"><table><thead><tr><th>Nombre</th><th>Usuario</th><th>Alcance</th><th>Último acceso</th><th>Estado</th><th></th></tr></thead><tbody>
-      ${reps.map(r=>`<tr><td>${esc(r.nombre)}${r.telefono?`<br><small>${esc(r.telefono)}</small>`:''}</td><td><code>${esc(r.usuario)}</code></td><td>${r.rol==='edificio'?'Edificio '+esc(r.alcance):'Manzana '+esc(r.alcance)}</td><td>${r.ultimo_acceso?fecha(r.ultimo_acceso):'Nunca'}</td>
+    <div class="card"><h3>Accesos</h3>${reps.length?`<div class="cond-tabla"><table><thead><tr><th>Nombre</th><th>Usuario</th><th>Alcance</th><th>Último acceso</th><th>Ve</th><th>Estado</th><th></th></tr></thead><tbody>
+      ${reps.map(r=>`<tr><td>${esc(r.nombre)}${r.telefono?`<br><small>${esc(r.telefono)}</small>`:''}</td><td><code>${esc(r.usuario)}</code></td><td>${r.rol==='edificio'?'Edificio '+esc(r.alcance):'Manzana '+esc(r.alcance)}</td><td>${r.ultimo_acceso?fecha(r.ultimo_acceso):'Nunca'}${r.confidencialidad?'<br><small>Confidencialidad aceptada</small>':'<br><small>Sin aceptar confidencialidad</small>'}${r.bloqueado?'<br><span class="pill p-warn">Bloqueado 15 min</span>':''}</td>
+        <td>${r.ver_detalle?`<span class="pill p-ok">Por departamento</span><br><small>${esc(r.acta||'')}</small>`:'Solo totales'}<br><button class="btn gh sm" data-rep-permiso="${esc(r.usuario)}" data-ver="${r.ver_detalle?'false':'true'}">${r.ver_detalle?'Quitar detalle':'Dar detalle'}</button></td>
         <td><span class="pill ${r.activo?'p-ok':'p-warn'}">${r.activo?'Activo':'Sin acceso'}</span></td>
         <td><button class="btn gh sm" data-rep="${esc(r.usuario)}" data-acc="restablecer">${r.activo?'Nueva contraseña':'Reactivar'}</button>${r.activo?` <button class="btn gh sm" data-rep="${esc(r.usuario)}" data-acc="revocar">Quitar acceso</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="sub">Aún no hay representantes.</p>'}</div>
     <div class="card"><h3>Edificios sin presidente registrado</h3><p class="sub">${eds.filter(e=>!cubiertos.has(e)).map(esc).join(' · ')||'Todos los edificios tienen presidente.'}</p></div>`;
@@ -241,6 +242,12 @@ function pintarRepresentantes(condominio,d){
     try{const r=await rpc('pg_operaciones_representantes_m60',{...C,p_condominio:condominio.id,p_cambio:{accion:'crear',nombre:$('repNombre').value,telefono:$('repTel').value,rol:$('repRol').value,alcance:$('repAlcance').value,usuario:$('repUsuario').value}});
       if(!r.ok)throw new Error(r.error);pintarRepresentantes(condominio,r);mostrarClaveRep(r,$('repNombre')?.value);}
     catch(err){$('repEstado').textContent=err.message;b.disabled=false;}};
+  $('vista').querySelectorAll('[data-rep-permiso]').forEach(b=>b.onclick=async()=>{
+    let acta='';if(b.dataset.ver==='true'){acta=prompt('Mostrar estado por departamento requiere acuerdo de asamblea (Ley de Condominio QRoo art. 69).\nEscribe la referencia del acta (fecha y punto):');if(!acta)return;}
+    b.disabled=true;
+    try{const r=await rpc('pg_operaciones_representantes_m60',{...C,p_condominio:condominio.id,p_cambio:{accion:'permisos',usuario:b.dataset.repPermiso,ver_detalle:b.dataset.ver==='true',acta}});
+      if(!r.ok)throw new Error(r.error);pintarRepresentantes(condominio,r);toast('Permiso actualizado','good');}
+    catch(err){toast(err.message,'err');b.disabled=false;}});
   $('vista').querySelectorAll('[data-rep]').forEach(b=>b.onclick=async()=>{
     if(b.dataset.acc==='revocar'&&!confirm('¿Quitar el acceso a '+b.dataset.rep+'?'))return;
     b.disabled=true;
