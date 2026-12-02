@@ -46,6 +46,10 @@
       "destination": "/privacidad.html"
     },
     {
+      "source": "/representantes",
+      "destination": "/representantes/index.html"
+    },
+    {
       "source": "/alberca",
       "destination": "/alberca/index.html"
     },

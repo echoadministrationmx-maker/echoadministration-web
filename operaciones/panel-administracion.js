@@ -116,7 +116,10 @@ async function vResumenLocal() {
       ${kpiPanel('Gastos del mes',money(local.resumen.gastos_mes))}
     </div>
     <div class="card"><h3>Padrón y operación diaria</h3><div class="acts">
-      <button class="btn" data-local-nav="archivos">Subir padrón de propietarios</button>
+      <button class="btn" data-local-nav="tablero-m60">🟩 Tablero de cuotas</button>
+      <button class="btn" data-local-nav="documentos">📎 Subir archivos</button>
+      <button class="btn gh" data-local-nav="representantes-m60">🧑‍💼 Representantes</button>
+      <button class="btn gh" data-local-nav="archivos">Subir padrón de propietarios</button>
       <button class="btn gh" data-local-nav="propietarios">Revisar solicitudes</button>
       <button class="btn gh" data-local-nav="cobranza-m60">Cobranza y seguimiento</button>
       <button class="btn gh" data-local-nav="seguimiento-m60">Seguimiento anual</button>
@@ -387,7 +390,7 @@ async function vConveniosM60() {
       <div><label>Condiciones particulares</label><textarea id="convCondicionesM60" maxlength="2000"></textarea></div>
       <div class="acts"><button class="btn">Guardar convenio</button></div></form><p class="sub" id="estadoConvenioM60" role="status"></p></div>
     <div class="card"><h3>Convenios registrados</h3><div class="cond-tabla"><table><thead><tr><th>Unidad</th><th>Titular</th><th>Plan</th><th>Saldo confirmado</th><th>Acordado</th><th>Próximo pago</th><th>Estado</th><th></th></tr></thead><tbody>
-      ${d.convenios.map(c=>`<tr><td>${esc(c.edificio)}-${esc(c.numero)}</td><td>${esc(c.nombre||'Sin titular')}</td><td>${esc(c.tipo)}</td><td>${money(c.saldo_confirmado)}</td><td>${money(c.monto_acordado)}</td><td>${c.proximo_pago?esc(c.proximo_pago):'—'}</td><td>${esc(c.estado)}</td><td><select aria-label="Cambiar estado de convenio ${esc(c.edificio)}-${esc(c.numero)}" data-conv-estado="${Number(c.id)}"><option value="activo" ${c.estado==='activo'?'selected':''}>Activo</option><option value="cumplido" ${c.estado==='cumplido'?'selected':''}>Cumplido</option><option value="cancelado" ${c.estado==='cancelado'?'selected':''}>Cancelado</option></select></td></tr>`).join('')}</tbody></table></div>${d.convenios.length?'':'<p class="sub">Aún no se ha registrado ningún convenio para estas manzanas.</p>'}</div>`;
+      ${d.convenios.map(c=>`<tr><td>${esc(c.edificio)}-${esc(c.numero)}</td><td>${esc(c.nombre||'Sin titular')}</td><td>${esc(c.tipo)}</td><td>${money(c.saldo_confirmado)}</td><td>${money(c.monto_acordado)}</td><td>${c.proximo_pago?esc(c.proximo_pago):'—'}</td><td>${esc(c.estado)}</td><td><select aria-label="Cambiar estado de convenio ${esc(c.edificio)}-${esc(c.numero)}" data-conv-estado="${Number(c.id)}"><option value="activo" ${c.estado==='activo'?'selected':''}>Activo</option><option value="cumplido" ${c.estado==='cumplido'?'selected':''}>Cumplido</option><option value="cancelado" ${c.estado==='cancelado'?'selected':''}>Cancelado</option></select> <button type="button" class="btn gh sm" data-conv-editar="${Number(c.id)}">✏️ Editar</button></td></tr>`).join('')}</tbody></table></div>${d.convenios.length?'':'<p class="sub">Aún no se ha registrado ningún convenio para estas manzanas.</p>'}</div>`;
   async function guardar(cambio){const r=await rpc('pg_operaciones_convenios_m60',{...C,p_condominio:condominio.id,p_cambio:cambio});if(!r.ok)throw new Error(r.error);await vConveniosM60();}
   function listar(){const grupo=unidades.filter(u=>u.edificio===$('convEdificioM60').value);
     $('convUnidadM60').disabled=!grupo.length;
@@ -402,6 +405,7 @@ async function vConveniosM60() {
   $('nuevoConvenioM60').onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;
     try{await guardar({accion:'crear',unidad:$('convUnidadM60').value,plan:$('convPlanM60').value,saldo:$('convSaldoM60').value,monto:$('convMontoM60').value,abono:$('convAbonoM60').value,fecha:$('convFechaM60').value,condiciones:$('convCondicionesM60').value});toast('Convenio guardado','good');}
     catch(error){$('estadoConvenioM60').textContent=error.message;b.disabled=false;}};
+  $('vista').querySelectorAll('[data-conv-editar]').forEach(b=>b.onclick=()=>{const c=d.convenios.find(x=>x.id===Number(b.dataset.convEditar));if(c)editarConvenioM60(c,d.planes);});
   $('vista').querySelectorAll('[data-conv-estado]').forEach(select=>select.onchange=async()=>{select.disabled=true;
     try{await guardar({accion:'estado',id:select.dataset.convEstado,estado:select.value});toast('Estado actualizado','good');}
     catch(error){toast(error.message,'err');select.disabled=false;}});

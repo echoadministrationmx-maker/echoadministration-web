@@ -1,0 +1,47 @@
+-- PROPUESTA · NO APLICADA · Manzana 80 · 2 dic 2026
+-- Por qué no cuadran las cuentas por edificio (diagnóstico hecho sobre la base en producción):
+--
+-- 1) Diferencia de cuota de julio–agosto 2026 guardada como si fuera la cuota.
+--    73 cargos "pagado" de $15 (67 en julio, 6 en agosto) y 13 "pendiente" de $15:
+--    el sistema solo tiene la diferencia ($515 − $500), no la mensualidad completa.
+--    Efecto: el mes aparece "pagado" pero el edificio solo suma $15 → el % por edificio
+--    y el total no coinciden con el resumen general (que suma el histórico aparte).
+-- 2) A-403 (id_residente 242) y B1-301 (id_residente 71) no tienen NINGÚN cargo.
+-- 3) 17 departamentos sin cargo de julio 2026 (y algunos de agosto/septiembre).
+-- 4) Cargos sueltos con montos raros: B1-101 dic-2025 $485 · C1-402 may-2026 $30 ·
+--    L-203 jul-2026 $30 · S-403 jul-2026 $10 (pagado).
+-- 5) El "Resumen" general (pg_cobranza) suma cobrado_hist + pagos del panel; para julio
+--    cuenta como "unidades que pagaron" a las 67 de $15 Y a las del histórico → doble conteo.
+-- 6) Para revisar con el comité: B2 y R2 tienen 0% cobrado de jul a nov; F1 y F2 100%
+--    (un solo propietario: Inmobiliaria en Hotelería). Parecen reales, pero confírmalo.
+--
+-- Antes de correr cualquier bloque: respaldo.
+--   create table public.pagos_respaldo_20261202 as select * from public.pagos;
+--
+-- BLOQUE A · Convertir los $15 en la cuota completa de $515 (registra que $500 se pagaron
+-- con la administración anterior). Solo si confirmas que esos 500 sí se pagaron.
+-- update public.pagos set monto = 515,
+--   notas = trim(coalesce(notas,'') || ' $500 pagados con administración anterior + $15 diferencia (corrección 2026-12-02)')
+-- where condominio_id = 1 and monto = 15 and estado = 'pagado'
+--   and periodo in ('2026-07-01','2026-08-01') and concepto ~* '^Cuota ';
+--
+-- Los 13 pendientes de $15 representan SOLO la diferencia adeudada: déjalos como están
+-- si el residente ya pagó los $500, o súbelos a 515 si tampoco pagó la cuota base.
+--
+-- BLOQUE B · Crear cargos faltantes (jul 2026 → ene 2027) para A-403 y B1-301.
+-- Primero confirma que esas dos unidades sí deben pagar (¿desarrollador? ¿exentas?).
+-- insert into public.pagos(id_residente,departamento,nombre,concepto,monto,estado,condominio_id,unidad_id,periodo,origen)
+-- select r.id_residente, r.departamento, r.nombre_completo,
+--        'Cuota ' || to_char(m,'TMmonth YYYY'), 515, 'pendiente', 1, u.id, m::date, 'correccion_20261202'
+-- from public.residentes r
+-- join public.unidades u on u.condominio_id = 1 and trim(u.edificio) = trim(r.num) and trim(u.numero) = trim(r.departamento)
+-- cross join generate_series('2026-07-01'::date, '2027-01-01'::date, '1 month') m
+-- where r.id_residente in (242, 71)
+--   and not exists (select 1 from public.pagos p where p.id_residente = r.id_residente and p.periodo = m::date);
+--
+-- BLOQUE C · Revisar uno por uno los montos raros ($485, $30, $10) contra comprobantes.
+-- select trim(r.num) edificio, r.departamento, p.* from public.pagos p join public.residentes r using (id_residente)
+-- where p.monto not in (15, 500, 515) order by p.periodo;
+--
+-- BLOQUE D · Resumen general sin doble conteo de unidades: contar como "pagó" solo cuotas >= 500.
+-- (cambio en pg_cobranza: count(distinct id_residente) filter (where monto >= 500))
