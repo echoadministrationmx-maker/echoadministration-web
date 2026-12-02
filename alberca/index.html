@@ -162,6 +162,7 @@ async function rpc(fn,args){
   return r.json();
 }
 function toast(m,tipo){const t=document.getElementById('toast');t.textContent=m;t.className='toast show'+(tipo?' '+tipo:'');setTimeout(()=>t.className='toast',2800);}
+const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hora=s=>new Date(s).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'});
 
 // ---------- LOGIN ----------
@@ -221,14 +222,14 @@ function tarjeta(r,i){
   const inq=(r.inquilinos||[]);
   return `<div class="res" id="r${i}">
     <div class="top">
-      <span class="id">${r.ident}</span>
-      <span class="nm">${r.nombre_completo||''}</span>
+      <span class="id">${esc(r.ident)}</span>
+      <span class="nm">${esc(r.nombre_completo)}</span>
       <span class="badge ${cls}">${txt}</span>
     </div>
     <div class="meta">
-      <div><b>Chip:</b> ${r.chip||'sin registrar'}</div>
-      <div><b>Edificio:</b> ${r.edificio} · ${r.departamento}</div>
-      ${r.rentando?`<div style="grid-column:1/-1;color:var(--blue);font-weight:600">🏠 Rentado${inq.length?': '+inq.map(x=>x.nombre).join(', '):''}</div>`:''}
+      <div><b>Chip:</b> ${esc(r.chip||'sin registrar')}</div>
+      <div><b>Edificio:</b> ${esc(r.edificio)} · ${esc(r.departamento)}</div>
+      ${r.rentando?`<div style="grid-column:1/-1;color:var(--blue);font-weight:600">🏠 Rentado${inq.length?': '+esc(inq.map(x=>x.nombre).join(', ')):''}</div>`:''}
     </div>
   </div>`;
 }
@@ -242,11 +243,11 @@ function abrir(r){
          Recuérdale amablemente que tiene su cuota de mantenimiento pendiente y que puede pagar en el portal.</div>` : '';
   document.getElementById('mHead').innerHTML=`
     <div class="top" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <span class="id">${r.ident}</span>
-      <span class="nm">${r.nombre_completo||''}</span>
+      <span class="id">${esc(r.ident)}</span>
+      <span class="nm">${esc(r.nombre_completo)}</span>
       <span class="badge ${cls}">${txt}</span>
     </div>
-    <div class="meta"><div><b>Chip:</b> ${r.chip||'sin registrar'}</div><div><b>Depto:</b> ${r.departamento}</div></div>
+    <div class="meta"><div><b>Chip:</b> ${esc(r.chip||'sin registrar')}</div><div><b>Depto:</b> ${esc(r.departamento)}</div></div>
     ${aviso}`;
   pintarCont();
   document.getElementById('mNota').value='';
@@ -288,12 +289,12 @@ async function cargarTablero(){
       <div class="row">
         <div class="hora">${hora(a.hora_entrada)}</div>
         <div style="flex:1">
-          <div style="font-weight:700;font-size:.92rem">${a.ident} · ${1+a.invitados} pers.</div>
-          <div style="font-size:.78rem;color:#6a7382">${a.nombre||''}${a.notas?' · '+a.notas:''}</div>
+          <div style="font-weight:700;font-size:.92rem">${esc(a.ident)} · ${1+Number(a.invitados||0)} pers.</div>
+          <div style="font-size:.78rem;color:#6a7382">${esc(a.nombre)}${a.notas?' · '+esc(a.notas):''}</div>
         </div>
         ${a.hora_salida
           ? `<span class="badge b-ok">Salió ${hora(a.hora_salida)}</span>`
-          : `<button class="btn sm ghost" onclick="marcarSalida(${a.id})">Salida</button>`}
+          : `<button class="btn sm ghost" onclick="marcarSalida(${Number(a.id)})">Salida</button>`}
       </div>`).join('') : '<div class="empty"><div class="e">🏊</div><div style="font-weight:700;margin-top:6px">Sin movimientos hoy</div><div style="font-size:.86rem">Registra la primera entrada.</div></div>';
 
     const badge=document.getElementById('incBadge');
@@ -301,15 +302,15 @@ async function cargarTablero(){
     document.getElementById('incs').innerHTML = inc.length ? inc.map(i=>`
       <div class="inc">
         <div style="display:flex;gap:9px;align-items:center;flex-wrap:wrap">
-          <b style="font-size:.92rem">${i.categoria||'Incidencia'}</b>
+          <b style="font-size:.92rem">${esc(i.categoria||'Incidencia')}</b>
           <span class="badge ${i.estado==='pendiente'?'b-warn':'b-amb'}">${i.estado==='en_proceso'?'En proceso':'Pendiente'}</span>
-          <span style="font-size:.76rem;color:#6a7382;margin-left:auto">${new Date(i.created_at).toLocaleDateString('es-MX',{day:'numeric',month:'short'})}${i.departamento?' · Depto '+i.departamento:''}</span>
+          <span style="font-size:.76rem;color:#6a7382;margin-left:auto">${new Date(i.created_at).toLocaleDateString('es-MX',{day:'numeric',month:'short'})}${i.departamento?' · Depto '+esc(i.departamento):''}</span>
         </div>
-        <div style="font-size:.87rem;color:#485061;margin-top:6px">${i.descripcion||''}</div>
-        ${i.respuesta?`<div style="font-size:.78rem;color:#6a7382;margin-top:5px">Notas: ${i.respuesta}</div>`:''}
+        <div style="font-size:.87rem;color:#485061;margin-top:6px">${esc(i.descripcion)}</div>
+        ${i.respuesta?`<div style="font-size:.78rem;color:#6a7382;margin-top:5px">Notas: ${esc(i.respuesta)}</div>`:''}
         <div style="display:flex;gap:7px;margin-top:10px;flex-wrap:wrap">
-          <button class="btn sm ghost" onclick="actInc(${i.id},'en_proceso')">Estoy atendiendo</button>
-          <button class="btn sm g" onclick="actInc(${i.id},'resuelta')">Resuelta</button>
+          <button class="btn sm ghost" onclick="actInc(${Number(i.id)},'en_proceso')">Estoy atendiendo</button>
+          <button class="btn sm g" onclick="actInc(${Number(i.id)},'resuelta')">Resuelta</button>
         </div>
       </div>`).join('') : '<div class="empty"><div class="e">✅</div><div style="font-weight:700;margin-top:6px">Sin incidencias pendientes</div></div>';
   }catch(e){}
