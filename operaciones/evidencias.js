@@ -249,6 +249,15 @@ function evZonaDe(t) {
   if (/baño|bano|palapa/.test(t)) return 'Baños y palapa';
   return '';
 }
+const EV_ZONA_BASE = { jardineria: 'Áreas verdes', limpieza: 'Áreas comunes', mantenimiento: 'Áreas comunes', alberca: 'Alberca' };
+function evTareasDe(t, servicio) {
+  t = (t || '').toLowerCase();
+  const m = [[/cort.*(jard|pasto|c[eé]sped)|(jard|pasto|c[eé]sped).*cort/, 'Corte de pasto'], [/pod/, 'Poda'], [/rastr/, 'Recolección de hojas'], [/sopl/, 'Recolección de hojas'],
+    [/verde del muro|deshierb|maleza/, 'Deshierbe'], [/plant|siembr|traspl/, 'Plantación'], [/rieg|regar/, 'Riego'], [/barr|varr/, 'Barrido'], [/baño|bano|palapa/, 'Lavado de áreas comunes'],
+    [/cloro/, 'Químicos'], [/limpi.*alberca|alberca.*limpi/, 'Retiro de hojas'], [/pint/, 'Pintura'], [/llave|tuber/, 'Plomería']];
+  const validas = EV_SERV[servicio].tareas;
+  return [...new Set(m.filter(([re]) => re.test(t)).map(([, v]) => v))].filter(v => validas.includes(v));
+}
 /* Huella visual (dHash 64 bits) para detectar fotos reenviadas con otro nombre. */
 async function evHuella(blob) {
   const b = await createImageBitmap(blob);
@@ -369,14 +378,17 @@ function evAgrupar(fotos, chat) {
     const textos = (chat?.textos || []).filter(t => t.fecha === fecha && t.texto.length > 3 && evServicioDe(t.texto) === servicio);
     const zonas = fs.map(f => evZonaDe(f.desc)).filter(Boolean);
     const zona = zonas.sort((a, b) => zonas.filter(z => z === b).length - zonas.filter(z => z === a).length)[0] || '';
+    const tareas = evTareasDe(fs.map(f => f.desc).join(' '), servicio);
+    const nota = [...new Set(descs.map(t => evPulir(t.texto)).filter(t => t.length > 12 && !/^(antes y despu[eé]s|limpio)\.?$/i.test(t)))].join(' ').slice(0, 1000);
     const existente = EV.grupos.find(g => g.fecha === fecha && g.servicio === servicio && !g.visitaId);
     if (existente) {
       existente.fotos.push(...fs); existente.chat = existente.chat.concat(descs, textos);
       if (!existente.equipo) existente.equipo = evNombres(autoresDe(existente.fotos));
       if (!existente.zona) existente.zona = zona;
+      existente.tareas = [...new Set(existente.tareas.concat(tareas))].slice(0, 12);
       return;
     }
-    EV.grupos.push({ id: evUid(), fecha, servicio, zona, tareas: [], nota: '', equipo: evNombres(autoresDe(fs)), fotos: fs, chat: descs.concat(textos), sel: new Set() });
+    EV.grupos.push({ id: evUid(), fecha, servicio, zona: zona || EV_ZONA_BASE[servicio], tareas, nota, equipo: evNombres(autoresDe(fs)), fotos: fs, chat: descs.concat(textos), sel: new Set() });
   });
   EV.grupos.sort((a, b) => b.fecha.localeCompare(a.fecha) || a.servicio.localeCompare(b.servicio));
 }
