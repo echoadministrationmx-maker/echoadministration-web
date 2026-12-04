@@ -3,3 +3,9 @@
 -- 2) Incidencias filtradas por condominio del usuario de alberca.
 -- 3) Se crea vig_actualizar_incidencia, que la página ya llamaba y no existía.
 -- (Aplicado en producción el 2026-12-03 vía execute_sql; ver definición vigente en la base.)
+
+-- 2026-12-03 (rediseño /alberca): inicio con "Registrar visita" y "Buscar depa".
+-- Nuevas funciones: vig_auth (interna), vig_catalogo (edificios/deptos con meses vencidos),
+-- vig_unidad (propietario, correo, teléfono, rentero activo, chip), vig_registrar_visita
+-- (tipo residente/rentero, nombre, personas, chip; guarda el chip del depto si no tenía).
+-- accesos_alberca.tipo_visitante; vig_tablero devuelve tipo_visitante y "dentro" cuenta personas.
