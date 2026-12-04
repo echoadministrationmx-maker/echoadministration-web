@@ -251,7 +251,10 @@ const fecha=s=>s?new Date(String(s).length<=10?s+'T12:00:00':s).toLocaleDateStri
 const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 async function rpc(fn,args){
-  const legacy=fn.startsWith('pg_')&&!fn.startsWith('pg_operaciones_');
+  // Funciones que validan el acceso por manzana en la base y sirven para cualquier condominio.
+  const POR_MANZANA=['pg_analisis_m60','pg_historico_m60','pg_llamadas_cond','pg_crear_llamada_cond','pg_llamada_flujo_cond',
+    'pg_unidades_cond','pg_gastos_v2','pg_crear_gasto_v2','pg_borrar_gasto_v2','pg_marcar_facturado_v2','pg_pagos_destino'];
+  const legacy=fn.startsWith('pg_')&&!fn.startsWith('pg_operaciones_')&&!POR_MANZANA.includes(fn);
   const condominio=condominioActivo;
   if(legacy&&condominio?.codigo!=='M80')throw new Error('Esta sección de Operaciones pertenece a Manzana 80.');
   const r=await fetch(`${SB}/rest/v1/rpc/${fn}`,{method:'POST',
