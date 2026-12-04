@@ -119,6 +119,7 @@
 <div class="bar hidden" id="bar">
   <div class="logo">E</div>
   <div class="t">Control Alberca<small id="quien"></small></div>
+  <span id="demoTag" class="hidden" style="background:#7BA8FF;color:#0C1320;font-size:.66rem;font-weight:800;border-radius:6px;padding:3px 7px;letter-spacing:.04em">DEMO</span>
   <button class="out" id="salir">Salir</button>
 </div>
 
@@ -127,7 +128,8 @@
   <div class="card" style="text-align:center;padding:26px">
     <div class="logo" style="width:46px;height:46px;font-size:1.3rem;margin:0 auto 14px">E</div>
     <h1 style="font-size:1.35rem;margin:0 0 3px">Control de Alberca</h1>
-    <p style="color:#6a7382;font-size:.88rem;margin:0 0 20px">Manzana 80 · Aldea Tulum</p>
+    <p style="color:#6a7382;font-size:.88rem;margin:0 0 20px" id="lManzana">Aldea Tulum</p>
+    <div id="demoAviso" class="hidden" style="background:#EEF3FF;color:var(--blue);border-radius:11px;padding:11px;font-size:.84rem;font-weight:600;margin:-6px 0 16px">Versión demo con datos ficticios. Entra con cualquier usuario y contraseña.</div>
     <div style="text-align:left"><label>Usuario</label><input id="u" autocomplete="username" placeholder="alberca"></div>
     <div style="text-align:left;margin-top:12px"><label>Contraseña</label><input id="p" type="password" autocomplete="current-password"></div>
     <button class="btn" id="entrar" style="margin-top:18px">Entrar</button>
@@ -141,8 +143,9 @@
   <!-- INICIO / REGISTRAR VISITA / BUSCAR DEPA -->
   <div id="v-registrar">
     <div id="s-inicio">
-      <div class="hola"><h2>¿Qué quieres hacer?</h2><p id="resumenHoy">Alberca · Manzana 80</p></div>
+      <div class="hola"><h2>¿Qué quieres hacer?</h2><p id="resumenHoy"></p></div>
       <button class="accion" id="aVisita"><span class="ai">🏊</span><span><b>Registrar visita</b><small>Anota quién entra a la alberca</small></span><span class="fl">›</span></button>
+      <button class="accion alt hidden" id="aHoy"><span class="ai">📋</span><span><b>Visitas de hoy</b><small>Quién entró y quién sigue dentro</small></span><span class="fl">›</span></button>
       <button class="accion alt" id="aDepa"><span class="ai">🔎</span><span><b>Buscar depa</b><small>Ver si está al corriente o es deudor</small></span><span class="fl">›</span></button>
     </div>
 
@@ -200,7 +203,16 @@ const V={ed:null,id:null,ficha:null,tipo:null,personas:1}, D={ed:null};
 const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
 
+// Cada manzana tiene su propio link y su propio usuario: /alberca/manzana-80, -60, -77 y /alberca/demo.
+const RUTA=(location.pathname.match(/manzana-(\d+)/)||[])[1];
+const DEMO=/\/alberca\/demo/.test(location.pathname);
+if(!RUTA&&!DEMO&&/^\/alberca\/?(index\.html)?$/.test(location.pathname)) location.replace('/alberca/manzana-80');
+const ESPERADO=DEMO?'DEMO':'M'+RUTA;
+const NOMBRES={M80:'Manzana 80',M60:'Manzana 60 y 61',M77:'Manzana 77',DEMO:'Condominio Demo'};
+let SES={manzana:NOMBRES[ESPERADO]||'',modo:'catalogo'};
+document.title=`Alberca ${SES.manzana} · Echo Administración`;
 async function rpc(fn,args){
+  if(DEMO) return demoRpc(fn,args);
   const r=await fetch(`${SB_URL}/rest/v1/rpc/${fn}`,{method:'POST',
     headers:{'Content-Type':'application/json','apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY},
     body:JSON.stringify(args)});
@@ -217,14 +229,16 @@ async function entrar(){
   if(!u||!p){m.textContent='Escribe usuario y contraseña.';return;}
   b.disabled=true;b.innerHTML='<span class="spin"></span>';m.textContent='';
   try{
-    const d=await rpc('login_vigilante',{p_user:u,p_password:p});
+    const d=await rpc('vig_sesion',{p_user:u,p_password:p});
     if(!d||!d.ok){m.textContent='Usuario o contraseña incorrectos.';b.disabled=false;b.textContent='Entrar';return;}
+    if(d.codigo!==ESPERADO){m.textContent=`Este usuario es de ${d.manzana}. Usa el link de tu manzana.`;b.disabled=false;b.textContent='Entrar';return;}
+    SES=d; $('aDepa').classList.toggle('hidden',d.modo==='libre'); $('aHoy').classList.toggle('hidden',d.modo!=='libre');
     CRED={p_user:u,p_password:p};
     document.getElementById('quien').textContent=d.nombre;
     document.getElementById('login').classList.add('hidden');
     ['bar','app','tabs'].forEach(i=>document.getElementById(i).classList.remove('hidden'));
     document.getElementById('fechaHoy').textContent=new Date().toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long'});
-    ver('registrar'); cargarTablero(); cargarCatalogo();
+    ver('registrar'); cargarTablero(); if(SES.modo==='catalogo') cargarCatalogo();
   }catch(e){m.textContent='Sin conexión. Revisa el internet.';}
   b.disabled=false;b.textContent='Entrar';
 }
@@ -260,9 +274,10 @@ function gridEdificios(onPick, sel){
 
 // ---------- REGISTRAR VISITA ----------
 function abrirVisita(id){
-  Object.assign(V,{ed:null,id:null,ficha:null,tipo:null,personas:1});
+  Object.assign(V,{ed:null,id:null,ficha:null,tipo:null,personas:1,depto:null});
   $('vFicha').innerHTML='';
   pantalla('visita');
+  if(SES.modo==='libre'){ pintarSelLibre(); return; }
   conCatalogo($('vSel'),()=>{
     if(id){ const e=CAT.find(e=>e.deptos.some(d=>d.id===id)); if(e){ V.ed=e.edificio; elegirDepto(id); return; } }
     pintarSelVisita();
@@ -286,6 +301,39 @@ function pintarSelVisita(){
   const d=deptosDe(V.ed).find(x=>x.id===V.id);
   c.innerHTML=`<div class="elegido" style="margin:0">🏠 <b>${esc(V.ed)}-${esc(d?d.depto:'')}</b><button id="cDp">Cambiar</button></div>`;
   $('cDp').onclick=()=>{V.id=null;V.ficha=null;$('vFicha').innerHTML='';pintarSelVisita();};
+}
+// Manzana sin padrón: se escribe edificio y número; si ya vino antes, se precargan sus datos.
+function pintarSelLibre(){
+  const c=$('vSel');
+  if(V.depto){
+    c.innerHTML=`<div class="elegido" style="margin:0">🏠 <b>${esc(V.depto)}</b><button id="cDp">Cambiar</button></div>`;
+    $('cDp').onclick=()=>{V.depto=null;V.ficha=null;$('vFicha').innerHTML='';pintarSelLibre();};
+    return;
+  }
+  c.innerHTML=`<div class="paso"><span>1</span> ¿De qué depa es?</div>
+    <div style="display:grid;grid-template-columns:1fr 1.3fr;gap:10px">
+      <div><label>Edificio (letra)</label><input id="lEd" maxlength="4" placeholder="Ej. B" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;font-size:1.25rem;font-weight:800;text-align:center"></div>
+      <div><label>Depto (número)</label><input id="lNum" maxlength="5" placeholder="Ej. 12" inputmode="numeric" autocomplete="off" style="font-size:1.25rem;font-weight:800;text-align:center"></div>
+    </div>
+    <button class="btn" id="lOk" style="margin-top:14px">Continuar</button>`;
+  setTimeout(()=>$('lEd').focus(),60);
+  $('lEd').addEventListener('input',()=>{ if(/^[A-Za-z]{1}$/.test($('lEd').value)) $('lNum').focus(); });
+  [$('lEd'),$('lNum')].forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter')$('lOk').click();}));
+  $('lOk').onclick=async()=>{
+    const ed=$('lEd').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,''), num=$('lNum').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+    if(!ed){ $('lEd').focus(); toast('Escribe la letra del edificio.','err'); return; }
+    if(!num){ $('lNum').focus(); toast('Escribe el número de depto.','err'); return; }
+    V.depto=ed+'-'+num; pintarSelLibre();
+    $('vFicha').innerHTML='<div class="card empty"><span class="spin" style="border-color:#c9d3e6;border-top-color:var(--blue)"></span></div>';
+    try{
+      const d=await rpc('vig_unidad_libre',{...CRED,p_depto:V.depto});
+      if(!d||!d.ok) throw 0;
+      const r=d.residente||{}, t=d.rentero;
+      V.ficha={libre:true,ident:d.ident,propietario:r.nombre||null,email:r.email||null,telefono:r.telefono||null,chip:r.chip||null,
+        vencidos:0,rentando:!!t,renteros:t?[t]:[],hoy:d.hoy,conocido:!!(d.residente||d.rentero)};
+      pintarFicha();
+    }catch(e){ $('vFicha').innerHTML='<div class="card empty">Sin conexión. <button class="btn sm ghost" id="reL">Reintentar</button></div>'; $('reL').onclick=()=>{V.depto=null;pintarSelLibre();}; }
+  };
 }
 async function elegirDepto(id){
   V.id=id; V.ficha=null; V.tipo=null; V.personas=1;
@@ -311,20 +359,26 @@ function pintarFicha(){
   const sugerido=esR?(r&&r.nombre)||f.ocupante:f.propietario;
   const chipSug=esR?(r&&r.chip)||'':f.chip||'';
   const telSug=(esR?(r&&r.telefono):f.telefono)||'', mailSug=(esR?(r&&r.email):f.email)||'';
-  $('vFicha').innerHTML=`
+  $('vFicha').innerHTML=(f.libre?`
+    <div class="card" style="display:flex;gap:12px;align-items:center">
+      <span style="font-size:1.6rem">${f.conocido?'👋':'✨'}</span>
+      <div><b>${f.conocido?'Ya vino antes':'Primera visita de este depa'}</b>
+        <div style="font-size:.84rem;color:#6a7382;margin-top:2px">${f.conocido?'Precargamos los datos de su última visita; revísalos.':'Llena sus datos; la próxima vez aparecerán solos.'}</div>
+        ${f.hoy?`<div style="font-size:.8rem;color:#6a7382;margin-top:5px">Este depa ya registró ${f.hoy} visita${f.hoy>1?'s':''} hoy.</div>`:''}</div>
+    </div>`:'')+(f.libre?'':`
     <div class="card">
       <div style="display:flex;align-items:center;gap:9px;margin-bottom:6px"><b style="font-size:.8rem;color:#6a7382;text-transform:uppercase;letter-spacing:.04em">Propietario</b><span class="badge ${cls}" style="margin-left:auto">${txt}</span></div>
       <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px">${esc(f.propietario||'Sin nombre registrado')}</div>
       ${Number(f.vencidos)>0?`<div style="background:var(--amberbg);color:var(--amber);border-radius:11px;padding:11px 12px;margin-top:10px;font-size:.84rem;font-weight:600">Recuérdale amablemente que tiene cuotas pendientes y que puede pagar en el portal.</div>`:''}
       ${f.hoy?`<div style="font-size:.8rem;color:#6a7382;margin-top:9px">Este depa ya registró ${f.hoy} visita${f.hoy>1?'s':''} hoy.</div>`:''}
-    </div>
+    </div>`)+`
     <div class="card">
       <div class="paso"><span>3</span> ¿Quién entra?</div>
       <div class="seg2"><button data-t="residente" class="${V.tipo==='residente'?'on':''}">🏠 Residente</button><button data-t="rentero" class="${esR?'on':''}">🔑 Rentero</button></div>
       ${!V.tipo?`<div style="text-align:center;font-size:.84rem;color:#94a0b0;margin-top:10px">Marca una opción para continuar${f.rentando||(f.renteros||[]).length?' · <b style="color:var(--blue)">este depa está rentado</b>':''}</div></div>`:''}
       ${V.tipo?`
       ${esR?(r?`<div style="background:#EEF3FF;border-radius:12px;padding:12px 13px;margin-top:12px">
-          <div style="font-size:.76rem;font-weight:800;color:var(--blue);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px">Rentero registrado</div>
+          <div style="font-size:.76rem;font-weight:800;color:var(--blue);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px">${f.libre?'Último rentero registrado':'Rentero registrado'}</div>
           <div style="font-weight:800">${esc(r.nombre)}</div>
           ${r.personas?dato('👥',r.personas+' persona'+(r.personas>1?'s':'')+' en el depa'):''}${r.chip?dato('🔖','Chip '+r.chip):''}
           ${r.hasta?`<div style="font-size:.78rem;color:#6a7382;margin-top:4px">Renta hasta el ${new Date(r.hasta+'T12:00').toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'})}</div>`:''}
@@ -375,7 +429,7 @@ async function guardarVisita(){
   if(nombre.length<3){ $('fNombre').focus(); $('fNombre').style.borderColor='var(--warn)'; toast('Escribe el nombre de quien entra.','err'); return; }
   b.disabled=true; b.innerHTML='<span class="spin"></span>';
   try{
-    const d=await rpc('vig_registrar_visita',{...CRED,p_id_residente:V.id,p_tipo:V.tipo,p_nombre:nombre,p_personas:V.personas,p_chip:$('fChip').value.trim(),p_notas:$('fNota').value.trim(),p_email:mail,p_telefono:tel});
+    const d=await rpc('vig_registrar_visita',{...CRED,p_tipo:V.tipo,p_nombre:nombre,p_personas:V.personas,p_chip:$('fChip').value.trim(),p_notas:$('fNota').value.trim(),p_email:mail,p_telefono:tel,p_depto:V.depto||null,p_id_residente:V.id||0});
     if(d&&d.ok){ const act=(d.actualizado||[]).filter(x=>x!=='chip');
       toast(`✓ Entrada registrada · ${d.ident} · ${V.personas} pers.`+(act.includes('rentero nuevo')?' · rentero guardado':act.length?' · datos actualizados':''),'ok'); irInicio(); cargarTablero(); return; }
     toast((d&&d.error)||'No se pudo registrar.','err');
@@ -413,7 +467,7 @@ async function cargarTablero(){
     const d=await rpc('vig_tablero',CRED);
     if(!d||!d.ok)return;
     const r=d.resumen||{}, acc=d.accesos||[], inc=d.incidencias||[];
-    $('resumenHoy').textContent=r.visitas?`Hoy: ${r.visitas} visita${r.visitas>1?'s':''} · ${r.dentro||0} persona${r.dentro==1?'':'s'} dentro ahora`:'Alberca · Manzana 80 · sin visitas hoy';
+    $('resumenHoy').textContent=r.visitas?`Hoy: ${r.visitas} visita${r.visitas>1?'s':''} · ${r.dentro||0} persona${r.dentro==1?'':'s'} dentro ahora`:`Alberca · ${SES.manzana||''} · sin visitas hoy`;
     document.getElementById('kpis').innerHTML=`
       <div class="kpi"><div class="v">${r.visitas||0}</div><div class="l">Visitas</div></div>
       <div class="kpi"><div class="v">${r.personas||0}</div><div class="l">Personas</div></div>
@@ -465,6 +519,42 @@ async function actInc(id,estado){
   }catch(e){toast('Error de conexión.','err');}
 }
 
+
+// ---------- DEMO: datos ficticios en el navegador, sin conexión a la base ----------
+const DEMO_DB=(()=>{
+  const nombres=['Ana Ruiz','Luis Méndez','Carla Ortiz','Jorge Paz','Sofía Lima','Diego Mora','Valeria Cruz','Pablo Vega','Elena Soto','Raúl Ibarra','Marta Gil','Iván Rojas'];
+  const deudas=[0,0,2,0,1,0,0,4,0,0,0,1];
+  const ed=[];let k=0;const fichas={};
+  ['A','B','C'].forEach(e=>{const ds=[];['101','102','201','202'].forEach(n=>{const id=++k;ds.push({id,depto:n,vencidos:deudas[id-1]});
+    const nm=nombres[id-1];fichas[id]={ok:true,id,ident:e+'-'+n,propietario:nm,email:id%3===0?null:nm.split(' ')[0].toLowerCase()+'@ejemplo.com',telefono:id%2?'984 000 00'+String(10+id):null,
+      chip:id===1?'000101':null,rentando:id===6,ocupante:null,vencidos:deudas[id-1],hoy:0,
+      renteros:id===6?[{id:1,nombre:'Familia Demo (renta)',email:null,telefono:'984 000 0099',personas:4,chip:'000606',hasta:'2027-02-28'}]:[]};});
+    ed.push({edificio:e,deptos:ds});});
+  const ahora=Date.now();
+  return {ed,fichas,inc:[{id:1,categoria:'Alberca',descripcion:'El filtro hace ruido por las mañanas (ejemplo).',estado:'pendiente',departamento:'B-201',created_at:new Date(ahora-864e5).toISOString(),respuesta:null}],
+    acc:[{id:1,ident:'A-101',nombre:'Ana Ruiz',chip:'000101',invitados:1,hora_entrada:new Date(ahora-2*36e5).toISOString(),hora_salida:new Date(ahora-36e5).toISOString(),notas:null,tipo_visitante:'residente'},
+         {id:2,ident:'B-102',nombre:'Familia Demo (renta)',chip:'000606',invitados:3,hora_entrada:new Date(ahora-30*6e4).toISOString(),hora_salida:null,notas:'Trae inflable',tipo_visitante:'rentero'}],sig:3};
+})();
+async function demoRpc(fn,a){
+  await new Promise(r=>setTimeout(r,180));
+  const D=DEMO_DB, f=a&&D.fichas[a.p_id_residente];
+  switch(fn){
+    case 'vig_sesion': return {ok:true,nombre:'Usuario demo',codigo:'DEMO',manzana:'Condominio Demo',modo:'catalogo'};
+    case 'vig_catalogo': return {ok:true,edificios:D.ed};
+    case 'vig_unidad': return f?{...f,hoy:D.acc.filter(x=>x.ident===f.ident).length}:{ok:false};
+    case 'vig_registrar_visita': {
+      D.acc.unshift({id:D.sig++,ident:f.ident,nombre:a.p_nombre,chip:a.p_chip||null,invitados:a.p_personas-1,hora_entrada:new Date().toISOString(),hora_salida:null,notas:a.p_notas||null,tipo_visitante:a.p_tipo});
+      const act=[]; if(a.p_tipo==='residente'){ if(a.p_email&&a.p_email!==f.email){f.email=a.p_email;act.push('correo');} if(a.p_telefono&&a.p_telefono!==f.telefono){f.telefono=a.p_telefono;act.push('celular');} if(a.p_chip&&!f.chip) f.chip=a.p_chip; }
+      else if(!f.renteros.length){ f.renteros=[{nombre:a.p_nombre,email:a.p_email||null,telefono:a.p_telefono||null,personas:a.p_personas,chip:a.p_chip||null}]; act.push('rentero nuevo'); }
+      return {ok:true,ident:f.ident,actualizado:act}; }
+    case 'vig_tablero': { const hoy=D.acc; return {ok:true,accesos:hoy,incidencias:D.inc.filter(i=>i.estado!=='resuelta'),
+      resumen:{visitas:hoy.length,personas:hoy.reduce((s,x)=>s+1+x.invitados,0),dentro:hoy.filter(x=>!x.hora_salida).reduce((s,x)=>s+1+x.invitados,0),invitados:hoy.reduce((s,x)=>s+x.invitados,0)}}; }
+    case 'vig_salida': { const x=D.acc.find(x=>x.id===a.p_id); if(x) x.hora_salida=new Date().toISOString(); return {ok:true}; }
+    case 'vig_actualizar_incidencia': { const i=D.inc.find(i=>i.id===a.p_id); if(i){i.estado=a.p_estado; if(a.p_nota) i.respuesta=a.p_nota;} return {ok:true}; }
+  }
+  return {ok:false};
+}
+
 // ---------- eventos ----------
 document.getElementById('entrar').onclick=entrar;
 document.getElementById('p').addEventListener('keydown',e=>{if(e.key==='Enter')entrar();});
@@ -472,6 +562,9 @@ document.getElementById('salir').onclick=()=>location.reload();
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>ver(t.dataset.v));
 $('aVisita').onclick=()=>abrirVisita();
 $('aDepa').onclick=abrirDepas;
+$('aHoy').onclick=()=>ver('bitacora');
+$('lManzana').textContent=`${SES.manzana} · Aldea Tulum`;
+if(DEMO){ $('demoAviso').classList.remove('hidden'); $('demoTag').classList.remove('hidden'); $('u').value='demo'; $('p').value='demo'; }
 document.querySelectorAll('[data-inicio]').forEach(b=>b.onclick=irInicio);
 setInterval(()=>{if(TAB&&TAB!=='registrar')cargarTablero();},60000);
 </script>

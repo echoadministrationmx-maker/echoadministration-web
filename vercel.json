@@ -50,6 +50,22 @@
       "destination": "/alberca/index.html"
     },
     {
+      "source": "/alberca/manzana-80",
+      "destination": "/alberca/index.html"
+    },
+    {
+      "source": "/alberca/manzana-60",
+      "destination": "/alberca/index.html"
+    },
+    {
+      "source": "/alberca/manzana-77",
+      "destination": "/alberca/index.html"
+    },
+    {
+      "source": "/alberca/demo",
+      "destination": "/alberca/index.html"
+    },
+    {
       "source": "/terminos",
       "destination": "/terminos.html"
     }
