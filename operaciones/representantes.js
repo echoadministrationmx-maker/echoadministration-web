@@ -17,7 +17,7 @@ render=async function(){
   const condominio=condominioActivo;
   loading();
   try{
-    const d=await rpc('pg_operaciones_representantes_v2',{...C,p_condominio:condominio.id});
+    const d=await rpc('pg_operaciones_representantes_v3',{...C,p_condominio:condominio.id});
     if(!d.ok)throw new Error(d.error);
     if(condominio!==condominioActivo||V!=='representantes')return;
     pintarRepresentantes(condominio,d);pintarBadges();
@@ -30,8 +30,7 @@ render=async function(){
 };
 /* Accesos genéricos: uno por edificio (no a nombre de una persona); cada uno ve solo su edificio.
    Si cambia el presidente, solo se genera una contraseña nueva. */
-const repMz=(condominio,e)=>condominio.codigo==='M60'?String(e).slice(0,2):String(condominio.codigo||'').replace(/\D/g,'');
-const repUsuarioEdificio=(condominio,e)=>`r${repMz(condominio,e)}.edificio.${String(e).toLowerCase().replace(/[^a-z0-9-]/g,'')}`;
+const repUsuarioEdificio=(condominio,e)=>`admin.${String(e).toLowerCase()}`;
 function pintarRepresentantes(condominio,d){
   const reps=d.representantes||[],eds=d.edificios||[],url=urlRepresentantes(condominio);
   const porUsuario=Object.fromEntries(reps.map(r=>[r.usuario,r]));
@@ -48,11 +47,12 @@ function pintarRepresentantes(condominio,d){
   $('vista').innerHTML=`<div class="card"><h2>Portal de representantes · ${esc(condominio.nombre)}</h2>
     <p class="sub">Un acceso por edificio, no a nombre de una persona. Cada uno ve solo la información de su edificio: las cuotas, los departamentos por verificar (si la asamblea lo autoriza), los avisos, las incidencias y los archivos de ese edificio. Si cambia el representante, solo genera una contraseña nueva.</p>
     <div class="copy" style="margin-top:12px;display:flex;gap:8px;align-items:center;background:var(--silver);padding:9px 11px;border-radius:10px"><code style="flex:1">${esc(url)}</code><button class="btn gh sm" id="copiarUrlRep">Copiar liga</button></div>
-    ${faltan.length?`<div class="acts"><button class="btn" id="crearTodos">Crear los ${faltan.length} accesos que faltan</button></div>`:''}</div>
+    ${faltan.length?`<div class="grid g2" style="margin-top:12px;align-items:end"><div><label for="repClaveNueva">Contraseña para los accesos nuevos</label><input id="repClaveNueva" value="Tulum2027" minlength="8" maxlength="60"></div>
+      <div class="acts" style="margin:0"><button class="btn" id="crearTodos">Crear los ${faltan.length} accesos que faltan</button></div></div>`:''}</div>
     <div class="kpis m60-kpis">${kpiPanel('Accesos activos',activos+' / '+filas.length)}${kpiPanel('Han entrado alguna vez',filas.filter(f=>porUsuario[f.usuario]?.ultimo_acceso).length)}${kpiPanel('Con detalle por depto.',filas.filter(f=>porUsuario[f.usuario]?.ver_detalle).length)}</div>
     <div class="card"><h3>Accesos por edificio</h3><div class="cond-tabla"><table>${cab}<tbody>${filas.filter(f=>f.tipo==='edificio').map(fila).join('')}</tbody></table></div></div>
     ${otros.length?`<div class="card"><h3>Otros accesos</h3><p class="sub">Accesos anteriores (a nombre de personas o de toda la manzana). Te recomiendo quitarlos para que solo quede el acceso por edificio.</p><div class="cond-tabla"><table><tbody>${otros.map(r=>`<tr><td>${esc(r.nombre)}</td><td><code>${esc(r.usuario)}</code></td><td><span class="pill ${r.activo?'p-ok':'p-warn'}">${r.activo?'Activo':'Sin acceso'}</span></td><td>${r.activo?`<button class="btn gh sm" data-rep="${esc(r.usuario)}" data-acc="revocar">Quitar</button>`:''}</td></tr>`).join('')}</tbody></table></div></div>`:''}`;
-  const crear=async f=>{const r=await rpc('pg_operaciones_representantes_v2',{...C,p_condominio:condominio.id,p_cambio:{accion:'crear',nombre:f.nombre,rol:f.tipo,alcance:f.alcance,usuario:f.usuario}});
+  const crear=async f=>{const r=await rpc('pg_operaciones_representantes_v3',{...C,p_condominio:condominio.id,p_cambio:{accion:'crear',alcance:f.alcance,clave:($('repClaveNueva')?.value||'').trim()||null}});
     if(!r.ok)throw new Error(f.etiqueta+': '+r.error);return r;};
   $('copiarUrlRep').onclick=async()=>{try{await navigator.clipboard.writeText(url);toast('Liga copiada','good');}catch{toast(url);}};
   $('vista').querySelectorAll('[data-crear]').forEach(b=>b.onclick=async()=>{b.disabled=true;
@@ -65,13 +65,13 @@ function pintarRepresentantes(condominio,d){
   $('vista').querySelectorAll('[data-rep-permiso]').forEach(b=>b.onclick=async()=>{
     let acta='';if(b.dataset.ver==='true'){acta=prompt('Mostrar el estado por departamento requiere acuerdo de asamblea (Ley de Condominio QRoo art. 69).\nEscribe la referencia del acta (fecha y punto):');if(!acta)return;}
     b.disabled=true;
-    try{const r=await rpc('pg_operaciones_representantes_v2',{...C,p_condominio:condominio.id,p_cambio:{accion:'permisos',usuario:b.dataset.repPermiso,ver_detalle:b.dataset.ver==='true',acta}});
+    try{const r=await rpc('pg_operaciones_representantes_v3',{...C,p_condominio:condominio.id,p_cambio:{accion:'permisos',usuario:b.dataset.repPermiso,ver_detalle:b.dataset.ver==='true',acta}});
       if(!r.ok)throw new Error(r.error);pintarRepresentantes(condominio,r);toast('Permiso actualizado','good');}
     catch(err){toast(err.message,'err');b.disabled=false;}});
   $('vista').querySelectorAll('[data-rep]').forEach(b=>b.onclick=async()=>{
     if(b.dataset.acc==='revocar'&&!confirm('¿Quitar el acceso '+b.dataset.rep+'?'))return;
     b.disabled=true;
-    try{const r=await rpc('pg_operaciones_representantes_v2',{...C,p_condominio:condominio.id,p_cambio:{accion:b.dataset.acc,usuario:b.dataset.rep}});
+    try{const r=await rpc('pg_operaciones_representantes_v3',{...C,p_condominio:condominio.id,p_cambio:{accion:b.dataset.acc,usuario:b.dataset.rep}});
       if(!r.ok)throw new Error(r.error);pintarRepresentantes(condominio,r);
       if(r.clave){const f=filas.find(x=>x.usuario===b.dataset.rep)||{usuario:b.dataset.rep,etiqueta:b.dataset.rep};mostrarClavesRep([{...f,clave:r.clave}],condominio);}else toast('Acceso retirado','good');}
     catch(err){toast(err.message,'err');b.disabled=false;}});

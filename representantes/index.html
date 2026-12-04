@@ -89,7 +89,7 @@ td{padding:9px 6px;border-bottom:1px solid var(--silver);vertical-align:middle}
     <h2>Portal de representantes</h2>
     <p class="sub" id="subMz">Acceso por edificio</p>
     <form id="fLogin" style="text-align:left;margin-top:16px">
-      <label for="u">Usuario</label><input id="u" autocomplete="username" autocapitalize="none" placeholder="r80.edificio.j" required>
+      <label for="u">Usuario</label><input id="u" autocomplete="username" autocapitalize="none" placeholder="admin.j" required>
       <label for="p">Contraseña</label><input id="p" type="password" autocomplete="current-password" required>
       <button class="btn wide" id="entrar" style="margin-top:18px">Entrar</button>
     </form>
@@ -134,7 +134,7 @@ let C=null,D=null,T='inicio';
 // Un link por manzana: /representantes/manzana-80 y /representantes/manzana-60
 const MZ=(location.pathname.match(/manzana-(\d+)/)||[])[1]||'';
 const MZ_NOMBRE={'80':'Manzana 80','60':'Manzanas 60 y 61'};
-if(MZ&&MZ_NOMBRE[MZ]){$('subMz').textContent='Acceso por edificio · '+MZ_NOMBRE[MZ];$('u').placeholder='r'+MZ+'.edificio.'+(MZ==='80'?'j':'60-a');document.title='Representantes · '+MZ_NOMBRE[MZ];}
+if(MZ&&MZ_NOMBRE[MZ]){$('subMz').textContent='Acceso por edificio · '+MZ_NOMBRE[MZ];$('u').placeholder='admin.'+(MZ==='80'?'j':'60-a');document.title='Representantes · '+MZ_NOMBRE[MZ];}
 const esM80=()=>(D?.perfil?.codigo||'')==='M80';
 const F={anio:Number(hoyCancun.slice(0,4)),mes:Number(hoyCancun.slice(5,7)),edificio:'',estado:'todos',cat:'acta'};
 

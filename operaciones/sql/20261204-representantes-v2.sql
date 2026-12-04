@@ -7,3 +7,7 @@
 -- Privacidad: totales por edificio siempre; por departamento (iniciales) solo con ver_detalle + acta de asamblea;
 -- compromiso de confidencialidad obligatorio; bloqueo tras 5 intentos (rep_login).
 -- El cuerpo completo de las funciones está en la base (ver pg_get_functiondef).
+
+-- 2026-12-04 (tarde): accesos por edificio creados para M80 (34) y M60/61 (24): usuario admin.<edificio> (ej. admin.j, admin.60-a).
+-- Nueva función public.pg_operaciones_representantes_v3: altas con usuario admin.<edificio>, contraseña opcional,
+-- y al restablecer contraseña se pide de nuevo el compromiso de confidencialidad.
