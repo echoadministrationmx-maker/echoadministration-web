@@ -18,13 +18,36 @@
     mis_inquilinos: { ok: true, inquilinos: [] }, mis_reservas_alberca: { ok: true, reservas: [] },
     mis_solicitudes_constancia: { ok: true, solicitudes: [] }
   };
+  // Usuario sin guiones, como en la 80: 60101A = manzana 60 + depto 101 + edificio A (60-A-101).
+  // Contraseña inicial: Tulum + usuario (Tulum60101A). El servidor guarda la clave con guiones: aquí se traduce.
+  const COMPACTA = /^(6[01])(\d{3})([A-Z]\d?)$/i;
+  const conGuiones = u => { const m = String(u || '').replace(/[\s-]/g, '').toUpperCase().replace(/^M/, '').match(COMPACTA); return m ? `${m[1]}-${m[3]}-${m[2]}` : null; };
+  const sinGuiones = c => { const m = String(c || '').toUpperCase().replace(/^M/, '').match(/^(6[01])-([A-Z]\d?)-(\d{3})$/); return m ? m[1] + m[3] + m[2] : c; };
+  function traducir(cuerpo) {
+    if (!cuerpo || cuerpo.p_user_id == null) return cuerpo;
+    const g = conGuiones(cuerpo.p_user_id);
+    if (!g) return cuerpo;
+    const t = { ...cuerpo, p_user_id: g };
+    if (typeof t.p_password === 'string' && t.p_password.trim().toUpperCase() === ('TULUM' + sinGuiones(g)).toUpperCase()) t.p_password = 'Tulum' + g;
+    return t;
+  }
   const original = window.fetch.bind(window);
   window.fetch = function (input, init) {
     const url = typeof input === 'string' ? input : input && input.url;
     const m = url && url.match(/\/rest\/v1\/rpc\/([a-z_0-9]+)(\?.*)?$/);
     if (m) {
       const fn = m[1];
-      if (PROPIAS.includes(fn)) return original(url.replace('/rpc/' + fn, '/rpc/' + fn + '_m60p'), init);
+      if (PROPIAS.includes(fn)) {
+        let nuevo = init;
+        try { if (init && typeof init.body === 'string') nuevo = { ...init, body: JSON.stringify(traducir(JSON.parse(init.body))) }; } catch (e) {}
+        const resp = original(url.replace('/rpc/' + fn, '/rpc/' + fn + '_m60p'), nuevo);
+        if (fn !== 'mis_datos') return resp;
+        // En "Mis datos" se muestra el usuario sin guiones.
+        return resp.then(r => r.clone().json().then(d => {
+          if (d && d.datos && d.datos.clave) d.datos.clave = sinGuiones(d.datos.clave);
+          return new Response(JSON.stringify(d), { status: r.status, headers: { 'Content-Type': 'application/json' } });
+        }).catch(() => r));
+      }
       if (Object.prototype.hasOwnProperty.call(VACIAS, fn)) {
         return Promise.resolve(new Response(JSON.stringify(VACIAS[fn]), { status: 200, headers: { 'Content-Type': 'application/json' } }));
       }
@@ -39,7 +62,7 @@
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // SUPABASE_URL, H, sesionUser, sesionPass y residente son globales del portal (se leen al momento de usarlos).
   const rpc = (fn, body) => original(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
-    method: 'POST', headers: H, body: JSON.stringify(body)
+    method: 'POST', headers: H, body: JSON.stringify(traducir(body))
   }).then(r => r.json());
 
   function prepararLogin() {
@@ -48,10 +71,10 @@
     sel && sel.classList.add('hidden');
     form.classList.remove('hidden');
     const sub = form.querySelector('.login-sub'); if (sub) sub.textContent = 'Manzanas 60 y 61 · Aldea Tulum';
-    $('input-user').placeholder = 'Ej: 60-A-101, 61-B2-304';
-    $('input-pass').placeholder = 'Tulum + tu clave (ej. Tulum60-A-101)';
+    $('input-user').placeholder = 'Ej: 60101A, 61304B2';
+    $('input-pass').placeholder = 'Tulum + tu clave (ej. Tulum60101A)';
     const hint = form.querySelector('.login-hint');
-    if (hint) hint.innerHTML = 'Tu clave es tu manzana, edificio y departamento (ej. <b>60-A-101</b>).<br>¿Aún no registras tus datos? <a href="/registro-propietarios" style="color:var(--blue);font-weight:600">Regístrate aquí</a><br><a href="mailto:aldeatulum.mza60@gmail.com" style="color:var(--blue);font-weight:600">aldeatulum.mza60@gmail.com</a>';
+    if (hint) hint.innerHTML = 'Tu clave es manzana + departamento + edificio, sin guiones (ej. <b>60101A</b> para el 60-A-101).<br>¿Aún no registras tus datos? <a href="/registro-propietarios" style="color:var(--blue);font-weight:600">Regístrate aquí</a><br><a href="mailto:aldeatulum.mza60@gmail.com" style="color:var(--blue);font-weight:600">aldeatulum.mza60@gmail.com</a>';
     document.title = 'Portal de Residentes · Manzanas 60 y 61 · Echo';
   }
 
