@@ -1,0 +1,9 @@
+-- Representantes de edificio para todas las manzanas (aplicado en producción 2026-12-04).
+-- Funciones nuevas (no reemplazan las de M60, que siguen funcionando y se usan por delegación):
+--   echo_privado.rep_alcance_v2(r, edificio)
+--   public.pg_operaciones_representantes_v2(p_user,p_password,p_condominio,p_cambio)  -- M60 delega a pg_operaciones_representantes_m60
+--   public.pg_rep_panel_v2(p_user,p_password,p_anio)    -- M60 delega a pg_rep_panel; M80 lee residentes/pagos/incidencias/avisos_portal
+--   public.pg_rep_accion_v2(p_user,p_password,p_cambio) -- M60 delega a pg_rep_accion; M80 crea incidencias en public.incidencias
+-- Privacidad: totales por edificio siempre; por departamento (iniciales) solo con ver_detalle + acta de asamblea;
+-- compromiso de confidencialidad obligatorio; bloqueo tras 5 intentos (rep_login).
+-- El cuerpo completo de las funciones está en la base (ver pg_get_functiondef).

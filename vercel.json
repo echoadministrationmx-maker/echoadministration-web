@@ -68,6 +68,18 @@
     {
       "source": "/terminos",
       "destination": "/terminos.html"
+    },
+    {
+      "source": "/representantes",
+      "destination": "/representantes/index.html"
+    },
+    {
+      "source": "/representantes/manzana-60",
+      "destination": "/representantes"
+    },
+    {
+      "source": "/representantes/manzana-80",
+      "destination": "/representantes"
     }
   ],
   "headers": [
