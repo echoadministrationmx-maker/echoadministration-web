@@ -1,0 +1,9 @@
+-- M60/M61 con las mismas pantallas que M80 (aplicado en producción 2026-12-04). Funciones nuevas, nada reemplazado:
+--   echo_privado.m60_unidades_estado(condominio, hasta)  -- meses sin mensualidad desde ene-2026 por unidad + contacto del titular
+--   public.pg_cobranza_m60(user,pass,condominio)          -- forma de pg_cobranza (mes por mes 2026-2027)
+--   public.pg_reporte_cobranza_m60(user,pass,condominio,anio,mes) -- forma de pg_reporte_cobranza (seguimiento anual)
+--   public.pg_directorio_m60(user,pass,condominio)        -- residentes (adeudo histórico) + convenios para Regularización
+--   public.pg_listar_unidades_m60(user,pass,condominio)   -- Registrar pago: unidades con adeudo
+--   public.pg_pendientes_unidad_m60(user,pass,condominio,unidad) -- meses pendientes (id_pago = AAAAMM)
+--   public.pg_marcar_pagos_m60(user,pass,condominio,unidad,periodos int[],destino,forma,fecha_pago,referencia)
+--       inserta mensualidades (cuota del condominio) y genera folio en operaciones_recibos_m60 cuando el destino es Echo.

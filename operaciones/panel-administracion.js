@@ -7,22 +7,28 @@ const manzanaDeRuta = {
 }[rutaPanel];
 const rutaGeneral = rutaPanel==='/operaciones/general';
 const VISTAS_M60 = [
-  {g:'Administración'},
-  {k:'resumen-local',t:'Resumen',i:'📊'},
-  {k:'cobranza-m60',t:'Cobranza mensual',i:'📈'},
-  {k:'seguimiento-m60',t:'Seguimiento anual',i:'🔄'},
+  {g:'Cobranza'},
+  {k:'inicio',t:'Resumen',i:'📊'},
+  {k:'cobranza',t:'Cobranza mensual',i:'📈'},
+  {k:'analisis',t:'Análisis de cobranza',i:'🔎'},
+  {k:'comparativa',t:'Seguimiento anual y regularización',i:'🔄'},
+  {k:'fondo-cadu-m60',t:'Fondo pagado a CADU',i:'🛟'},
+  {k:'historico',t:'Histórico por edificio',i:'🗓️'},
   {k:'recibos-m60',t:'Comprobantes emitidos',i:'🧾'},
   {k:'constancias-m60',t:'Estados sin adeudo',i:'📄'},
-  {k:'avisos-m60',t:'Avisos del portal',i:'📢'},
-  {k:'fondo-cadu-m60',t:'Fondo pagado a CADU',i:'🛟'},
-  {k:'datos-pago-m60',t:'Datos para pagar',i:'🏦'},
-  {k:'descuentos-m60',t:'Descuentos opcionales',i:'🏷️'},
-  {k:'convenios-m60',t:'Convenios',i:'🤝'},
+  {k:'pagos',t:'Registrar pago',i:'💳'},
+  {k:'historial-m60',t:'Pagos registrados',i:'🗂️'},
+  {g:'Comunidad'},
+  {k:'llamadas',t:'Llamadas de atención',i:'⚠️'},
   {k:'incidencias-locales',t:'Incidencias',i:'🔧'},
+  {k:'avisos-m60',t:'Avisos del portal',i:'📢'},
+  {g:'Finanzas'},
   {k:'gastos',t:'Gastos e IVA',i:'🧾'},
-  {k:'analisis',t:'Análisis de cobranza',i:'🔎'},
-  {k:'historico',t:'Histórico por edificio',i:'🗓️'},
-  {k:'llamadas',t:'Llamadas de atención',i:'⚠️'}
+  {k:'datos-pago-m60',t:'Datos para pagar',i:'🏦'},
+  {g:'Servicios'},
+  {k:'inventario-rentas',t:'Departamentos en renta',i:'🏠'},
+  {k:'convenios-m60',t:'Convenios de pago',i:'🤝'},
+  {k:'descuentos-m60',t:'Descuentos',i:'🏷️'}
 ];
 const ESTADOS_INCIDENCIA = {pendiente:'Pendiente',en_proceso:'En proceso',resuelta:'Resuelta'};
 const filtroM60={anio:2026,mes:Number(new Date().toLocaleDateString('en-US',{timeZone:'America/Cancun',month:'numeric'})),edificio:'',busqueda:'',estado:'todos'};
@@ -45,7 +51,7 @@ function nombrePanel() {
 function inicioPanel() {
   if (rutaGeneral && !new URLSearchParams(location.search).has('condominio')) return 'portafolio';
   if (condominioActivo.codigo==='M80') return 'inicio';
-  return condominioActivo.codigo==='M60' ? 'resumen-local' : 'propietarios';
+  return condominioActivo.codigo==='M60' ? 'inicio' : 'propietarios';
 }
 
 function prepararAccesoPanel() {
@@ -87,7 +93,7 @@ async function vPortafolio() {
       const condominio = condominios.find(c=>c.id===Number(b.dataset.abrirCond));
       if (!condominio) return;
       $('condSelector').value = String(condominio.id);
-      cambiarCondominio(condominio.id,condominio.codigo==='M80'?'inicio':condominio.codigo==='M60'?'resumen-local':'propietarios');
+      cambiarCondominio(condominio.id,condominio.codigo==='M80'?'inicio':condominio.codigo==='M60'?'inicio':'propietarios');
     };
   });
 }
@@ -353,7 +359,7 @@ async function vDescuentosM60() {
   $('vista').querySelectorAll('.cambiarDescM60').forEach(b=>b.onclick=async()=>{
     b.disabled=true;try{await cambiar({accion:'estado',id:b.dataset.id,activo:b.dataset.activo==='true'});toast('Descuento actualizado','good');}
     catch(error){toast(error.message,'err');b.disabled=false;}});
-  $('abrirCobDesdeDesc').onclick=()=>{filtroM60.estado='sin_registro';ir('cobranza-m60');};
+  $('abrirCobDesdeDesc').onclick=()=>ir('comparativa');
   $('verConveniosDesdeDesc').onclick=()=>ir('convenios-m60');
   $('vista').querySelectorAll('[data-conv-unidad]').forEach(b=>b.onclick=()=>{unidadConvenioM60=Number(b.dataset.convUnidad);ir('convenios-m60');});
 }

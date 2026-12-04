@@ -4,7 +4,8 @@
    y ven cuotas, departamentos por verificar (con acta de asamblea), avisos, incidencias y archivos. */
 (function registrarRepresentantes(){
   const item={k:'representantes',t:'Portal de representantes',i:'🧑‍💼'};
-  VISTAS_M60.push({g:'Comunidad'},item);
+  const j=VISTAS_M60.findIndex(v=>v.g==='Comunidad');
+  if(j>=0)VISTAS_M60.splice(j+1,0,item);else VISTAS_M60.push({g:'Comunidad'},item);
   const k=MENU.findIndex(v=>v.g==='Comunidad');
   MENU.splice(k+1,0,item);
 })();

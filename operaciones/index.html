@@ -253,7 +253,8 @@ const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;',
 async function rpc(fn,args){
   // Funciones que validan el acceso por manzana en la base y sirven para cualquier condominio.
   const POR_MANZANA=['pg_analisis_m60','pg_historico_m60','pg_llamadas_cond','pg_crear_llamada_cond','pg_llamada_flujo_cond',
-    'pg_unidades_cond','pg_gastos_v2','pg_crear_gasto_v2','pg_borrar_gasto_v2','pg_marcar_facturado_v2','pg_pagos_destino'];
+    'pg_unidades_cond','pg_gastos_v2','pg_crear_gasto_v2','pg_borrar_gasto_v2','pg_marcar_facturado_v2','pg_pagos_destino',
+    'pg_cobranza_m60','pg_reporte_cobranza_m60','pg_directorio_m60','pg_listar_unidades_m60','pg_pendientes_unidad_m60','pg_marcar_pagos_m60'];
   const legacy=fn.startsWith('pg_')&&!fn.startsWith('pg_operaciones_')&&!POR_MANZANA.includes(fn);
   const condominio=condominioActivo;
   if(legacy&&condominio?.codigo!=='M80')throw new Error('Esta sección de Operaciones pertenece a Manzana 80.');
@@ -431,15 +432,28 @@ async function render(){
 
 /* ---------- INICIO ---------- */
 async function vInicio(){
-  if(!D.an){D.an=await rpc('pg_analisis',{...C,p_anio:CORTE.anio,p_mes:CORTE.mes});}
-  if(!D.ll){D.ll=await rpc('pg_llamadas_m80',{...C,p_flujo:null});}
-  if(!D.inc){D.inc=await rpc('pg_incidencias',C);}
+  const m80=esM80(),cond=condominioActivo,per=periodo(),clave=cond.id+':'+per.anio+'-'+per.mes;
+  if(!D.an||D.an._clave!==clave){
+    const r=m80?await rpc('pg_analisis',{...C,p_anio:per.anio,p_mes:per.mes})
+      :await rpc('pg_analisis_m60',{...C,p_condominio:cond.id,p_anio:per.anio,p_mes:per.mes});
+    if(cond!==condominioActivo||V!=='inicio')return;
+    if(!r||r.ok===false)throw new Error(r?.error||'No se pudo cargar el resumen.');
+    D.an={...r,_clave:clave};
+  }
+  if(!D.ll||D.ll._cid!==cond.id){const r=m80?await rpc('pg_llamadas_m80',{...C,p_flujo:null}):await rpc('pg_llamadas_cond',{...C,p_condominio:cond.id,p_flujo:null});D.ll={...(r||{}),_cid:cond.id};}
+  if(m80&&!D.inc){D.inc=await rpc('pg_incidencias',C);}
+  let incLoc=0;
+  if(!m80){const r=await operacionesLocales(cond,'incidencia').catch(()=>null);incLoc=Number(r?.resumen?.incidencias||0);}
+  if(cond!==condominioActivo||V!=='inicio')return;
+  const CORTE=per,sp=selPeriodo(()=>vInicio());
   const g=D.an.global||{}, ed=(D.an.edificios||[]), cj=D.an.caja||{};
   const llp=D.ll&&D.ll.resumen?Number(D.ll.resumen.pendiente_revision||0):0;
-  const incp=(D.inc.incidencias||[]).filter(i=>String(i.estado||'').toLowerCase()==='pendiente').length;
+  const incp=m80?(D.inc.incidencias||[]).filter(i=>String(i.estado||'').toLowerCase()==='pendiente').length
+    :incLoc;
   const peor=ed.slice().sort((a,b)=>Number(b.adeudo_historico)-Number(a.adeudo_historico)).slice(0,3);
   $('vista').innerHTML=`
-    <div class="card" style="border:2px solid var(--blue)"><h3>Nuevo · Control de cobranza y fondo de reserva</h3><p class="sub">Consulta el año completo, prioriza seguimientos y registra la cuota única del fondo.</p><div class="grid g3"><button class="btn" onclick="ir('comparativa')">🔄 Ver seguimiento anual</button><button class="btn" onclick="ir('fondo')">🛟 Fondo de reserva · $1,000</button><button class="btn gh" onclick="ir('historico')">🗓 Histórico por edificio</button></div></div>
+    ${sp?`<div class="card tight"><div class="chead" style="margin:0"><h3>Resumen · ${esc(cond.nombre)}</h3>${sp.html}</div></div>`:''}
+    <div class="card" style="border:2px solid var(--blue)"><h3>Control de cobranza${m80?' y fondo de reserva':''}</h3><p class="sub">Consulta el año completo, prioriza seguimientos y ofrece regularización.</p><div class="grid g3"><button class="btn" onclick="ir('comparativa')">🔄 Ver seguimiento anual</button>${m80?`<button class="btn" onclick="ir('fondo')">🛟 Fondo de reserva · $1,000</button>`:`<button class="btn" onclick="ir('fondo-cadu-m60')">🛟 Fondo pagado a CADU</button>`}<button class="btn gh" onclick="ir('historico')">🗓 Histórico por edificio</button></div></div>
     <div class="card" style="background:linear-gradient(135deg,#1847CC,#3D6BE0);color:#fff;border:0">
       <div style="font-size:.76rem;opacity:.85;font-weight:700;text-transform:uppercase;letter-spacing:.05em">Dinero recibido · ${MES[CORTE.mes]} ${CORTE.anio}</div>
       <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-top:6px">
@@ -480,10 +494,11 @@ async function vInicio(){
       <div class="grid g3">
         <button class="btn gh" onclick="ir('pagos')">💳 Registrar un pago</button>
         <button class="btn gh" onclick="ir('llamadas')">⚠️ Llamadas de atención</button>
-        <button class="btn gh" onclick="ir('residentes')">👥 Buscar residente</button>
+        <button class="btn gh" onclick="ir('${m80?'residentes':'propietarios'}')">👥 Buscar ${m80?'residente':'propietario'}</button>
         <button class="btn gh" onclick="ir('gastos')">🧾 Capturar gasto</button>
       </div>
     </div>`;
+  if(sp)sp.bind();
 }
 
 /* ---------- ANÁLISIS DE COBRANZA ---------- */
@@ -585,7 +600,10 @@ async function vAnalisis(){
 /* ---------- COBRANZA ---------- */
 let cobAnio=2026;
 async function vCobranza(){
-  if(!D.cob){const d=await rpc('pg_cobranza',C); D.cob=d.meses||[];}
+  const m80=esM80(),cond=condominioActivo;
+  if(!D.cob||D.cob._cid!==cond.id){const d=m80?await rpc('pg_cobranza',C):await rpc('pg_cobranza_m60',{...C,p_condominio:cond.id});
+    if(cond!==condominioActivo||V!=='cobranza')return;
+    if(d?.ok===false)throw new Error(d.error);D.cob=d.meses||[];D.cob._cid=cond.id;}
   const anios=[...new Set(D.cob.map(m=>m.anio))].sort();
   const rows=D.cob.filter(m=>m.anio===cobAnio);
   const bill=rows.filter(m=>m.facturables>0);
@@ -594,7 +612,8 @@ async function vCobranza(){
   let opts=''; for(let y=2026;y<=2027;y++)for(let m=1;m<=12;m++)
     opts+=`<option value="${y}-${m}"${y===CORTE.anio&&m===CORTE.mes?' selected':''}>${MES[m]} ${y}</option>`;
   $('vista').innerHTML=`
-    <div class="card" style="background:#EEF3FF;border-color:var(--accent)">
+    ${m80?'':`<div class="card tight" style="background:#EEF3FF;border-color:var(--accent)"><h3>Cobranza mensual · ${esc(cond.nombre)}</h3><p class="sub">Cuota de ${money(rows[0]?.cuota||500)} por departamento. Un mes cuenta como cobrado cuando la mensualidad está registrada (Echo o CADU).</p></div>`}
+    <div class="card${m80?'':' hide'}" style="background:#EEF3FF;border-color:var(--accent)">
       <div class="chead" style="margin:0">
         <div style="flex:1;min-width:190px">
           <h3>Mes en curso de operación</h3>
@@ -622,6 +641,7 @@ async function vCobranza(){
         </div>`;}).join('')}
     </div>`;
   $('vista').querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{cobAnio=Number(b.dataset.y);vCobranza();});
+  if(!m80)return;
   $('corte').onchange=async e=>{
     const [y,m]=e.target.value.split('-').map(Number);
     const r=await rpc('pg_set_mes_corte',{...C,p_anio:y,p_mes:m});
@@ -633,6 +653,7 @@ async function vCobranza(){
 let cmpPeriodo='',cmpEdificio='',cmpQuery='',cmpNivel='';
 let cmpRequest=0;
 function contactarSeguimiento(r){
+  const manzana=condominioActivo?.nombre||'Manzana 80';
   let telefono=regWaTel(r);
   if(/^521\d{10}$/.test(telefono))telefono='52'+telefono.slice(3);
   const nombre=String(r.nombre_completo||'').trim().split(/\s+/)[0];
@@ -640,7 +661,7 @@ function contactarSeguimiento(r){
   sheet(`<h3>Escribir por WhatsApp · ${esc(r.ident)}</h3>
     <p class="sub">${esc(r.telefono)}</p>
     <label for="cmpMensaje">Mensaje</label>
-    <textarea id="cmpMensaje" rows="5">${esc(`${saludo} Somos Echo Administración de Manzana 80. Le escribimos para dar seguimiento al estado de cuenta de su unidad ${r.ident}. ¿Podemos ayudarle a revisar sus pagos o resolver alguna duda?`)}</textarea>
+    <textarea id="cmpMensaje" rows="5">${esc(`${saludo} Somos Echo Administración de ${manzana}. Le escribimos para dar seguimiento al estado de cuenta de su unidad ${r.ident}. ¿Podemos ayudarle a revisar sus pagos o resolver alguna duda?`)}</textarea>
     <div class="acts">
       <a id="cmpWhatsApp" class="btn" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>
       <button class="btn gh" onclick="cerrarSheet()">Cerrar</button>
@@ -654,14 +675,20 @@ function contactarSeguimiento(r){
   mensaje.oninput();
 }
 async function vComparativa(){
- const request=++cmpRequest;
+ const request=++cmpRequest,m80=esM80(),cond=condominioActivo,CORTE=m80?periodo():{anio:_hoyMx.getFullYear(),mes:_hoyMx.getMonth()+1};
+ if(cmpPeriodo&&cmpPeriodo>`${CORTE.anio}-${String(CORTE.mes).padStart(2,'0')}`)cmpPeriodo='';
  const value=cmpPeriodo||`${CORTE.anio}-${String(CORTE.mes).padStart(2,'0')}`;
  const [y,m]=value.split('-').map(Number);
- const [report,dir,conv]=await Promise.all([
+ let report,dir,conv;
+ if(m80){[report,dir,conv]=await Promise.all([
    rpc('pg_reporte_cobranza',{...C,p_anio:y,p_mes:m}),
    rpc('pg_directorio',C).catch(()=>null),
    rpc('pg_convenios_pago',C).catch(()=>null)
- ]);
+ ]);}else{[report,dir]=await Promise.all([
+   rpc('pg_reporte_cobranza_m60',{...C,p_condominio:cond.id,p_anio:y,p_mes:m}),
+   rpc('pg_directorio_m60',{...C,p_condominio:cond.id}).catch(()=>null)]);
+   conv=dir?.ok?{convenios:dir.convenios}:null;REG.cuota=Number(dir?.cuota||500);}
+ if(cond!==condominioActivo)return;
  if(!report?.ok)throw new Error('No se pudo consultar el seguimiento autorizado');
  if(V!=='comparativa'||request!==cmpRequest)return;
  const rows=(report.seguimiento||[]).map(r=>EchoReport.seguimiento(r,m)).sort((a,b)=>a.orden-b.orden||b.saldo-a.saldo||`${a.edificio} ${a.departamento}`.localeCompare(`${b.edificio} ${b.departamento}`,undefined,{numeric:true}));
@@ -910,7 +937,10 @@ function cancelarRecibo(r){
 /* ---------- REGISTRAR PAGO ---------- */
 let uSel=null, uFiltro={q:'',edif:'',orden:'ident'};
 async function vPagos(){
-  if(!D.units){const d=await rpc('pg_listar_unidades',C); D.units=d.unidades||[];}
+  const m80=esM80(),cond=condominioActivo,CORTE=m80?periodo():{anio:_hoyMx.getFullYear(),mes:_hoyMx.getMonth()+1};
+  if(!D.units||D.units._cid!==cond.id){const d=m80?await rpc('pg_listar_unidades',C):await rpc('pg_listar_unidades_m60',{...C,p_condominio:cond.id});
+    if(cond!==condominioActivo||V!=='pagos')return;
+    if(d?.ok===false)throw new Error(d.error);D.units=d.unidades||[];D.units._cid=cond.id;}
   const edifs=[...new Set(D.units.map(u=>(u.num||'').trim()).filter(Boolean))].sort();
   let it=D.units.slice();
   if(uFiltro.edif)it=it.filter(u=>(u.num||'').trim()===uFiltro.edif);
@@ -922,14 +952,14 @@ async function vPagos(){
   $('vista').innerHTML=`
     <div class="card">
       <div class="grid g3">
-        <div><label>Buscar</label><input id="fq" value="${esc(uFiltro.q)}" placeholder="A-101 o nombre"></div>
+        <div><label>Buscar</label><input id="fq" value="${esc(uFiltro.q)}" placeholder="${m80?'A-101':'60-A-101'} o nombre"></div>
         <div><label>Edificio</label><select id="fe"><option value="">Todos</option>${edifs.map(e=>`<option${uFiltro.edif===e?' selected':''}>${e}</option>`).join('')}</select></div>
         <div><label>Ordenar</label><select id="fo">
           <option value="ident"${uFiltro.orden==='ident'?' selected':''}>Unidad (A-Z)</option>
           <option value="mayor"${uFiltro.orden==='mayor'?' selected':''}>Mayor adeudo</option>
           <option value="menor"${uFiltro.orden==='menor'?' selected':''}>Menor adeudo</option></select></div>
       </div>
-      <p class="sub" style="margin-top:11px">${it.length} unidades · adeudo mostrado ${money(deuda)} · vencido a ${MES[CORTE.mes]} ${CORTE.anio}</p>
+      <p class="sub" style="margin-top:11px">${it.length} unidades · adeudo mostrado ${money(deuda)} · vencido a ${MES[CORTE.mes]} ${CORTE.anio}${m80?'':' · cartera desde enero 2026'}</p>
     </div>
     <div id="ulist">${it.slice(0,60).map((u,i)=>`
       <div class="item" style="cursor:pointer" data-i="${i}">
@@ -949,7 +979,10 @@ async function vPagos(){
 async function abrirUnidad(u){
   uSel=u;
   sheet('<div class="empty"><div class="e">⏳</div><div class="t">Cargando…</div></div>');
-  const d=await rpc('pg_pendientes_unidad',{...C,p_id_residente:u.id_residente});
+  const m80=esM80(),cond=condominioActivo;
+  const d=m80?await rpc('pg_pendientes_unidad',{...C,p_id_residente:u.id_residente})
+    :await rpc('pg_pendientes_unidad_m60',{...C,p_condominio:cond.id,p_unidad:u.id_residente});
+  if(d?.ok===false){sheet(`<div class="empty"><div class="e">⚠️</div><div class="t">${esc(d.error||'No se pudo cargar')}</div></div>`);return;}
   const pend=d.pendientes||[]; const mail=(d.email||'').split('/')[0].trim();
   const porAnio={}; pend.forEach(p=>{(porAnio[p.anio]=porAnio[p.anio]||[]).push(p);});
   sheet(`
@@ -979,10 +1012,13 @@ async function abrirUnidad(u){
       <label for="pagDestino">¿A quién se pagó?</label>
       <div class="seg" id="pagDestino" style="margin:4px 0 12px">
         <button type="button" class="on" data-d="Nueva administración">Echo · nueva administración</button><button type="button" data-d="CADU">CADU</button></div>
+      ${m80?'':`<div class="grid g2" style="margin-bottom:12px"><div><label for="pagForma">Forma de pago</label><select id="pagForma"><option>Transferencia</option><option>Depósito</option><option>Efectivo</option><option>Tarjeta</option><option>Otro</option></select></div>
+        <div><label for="pagFecha">Fecha en que pagó</label><input id="pagFecha" type="date" value="${_hoyMx.toLocaleDateString('sv-SE')}" max="${_hoyMx.toLocaleDateString('sv-SE')}"></div>
+        <div style="grid-column:1/-1"><label for="pagRef">Referencia (opcional)</label><input id="pagRef" maxlength="120" placeholder="Folio o clave de rastreo"></div></div>`}
       <button class="btn ok wide" id="marcar" disabled>Marcar como pagados</button>
     </div>`:''}
     <div style="margin-top:14px;border-top:1px solid var(--mid);padding-top:12px">
-      <button class="btn gh sm" id="verPagados">↩ Corregir un pago ya registrado</button>
+      ${m80?`<button class="btn gh sm" id="verPagados">↩ Corregir un pago ya registrado</button>`:`<button class="btn gh sm" onclick="cerrarSheet();ir('historial-m60')">↩ Corregir un pago ya registrado</button>`}
       <div id="pagadosZone"></div>
     </div>
     <div id="reciboZone"></div>
@@ -1012,6 +1048,19 @@ async function marcarPagos(u,d){
   const b=$('marcar'); b.disabled=true; b.innerHTML='<span class="sp"></span>';
   try{
     const destino=box.querySelector('#pagDestino button.on')?.dataset.d||'Nueva administración';
+    if(!esM80()){
+      const r=await rpc('pg_marcar_pagos_m60',{...C,p_condominio:condominioActivo.id,p_unidad:u.id_residente,p_periodos:ids,p_destino:destino,
+        p_forma:$('pagForma').value,p_fecha_pago:$('pagFecha').value||null,p_referencia:$('pagRef').value.trim()||null});
+      if(!r?.ok){toast(r?.error||'No se pudo aplicar.','err');b.disabled=false;b.textContent='Marcar como pagados';return;}
+      toast(r.marcados+' mes(es) marcados · pagado a '+(destino==='CADU'?'CADU':'Echo'),'good');
+      D.units=null;D.cob=null;D.an=null;D.hi=null;
+      const f=r.folios||[];
+      $('reciboZone').innerHTML=`<div class="card" style="background:#EEF3FF;border-color:var(--accent);margin-top:14px"><h3>Pago registrado · ${money(total)}</h3>
+        <p class="sub">${f.length?`Se generaron ${f.length} comprobante(s): folio ${f.join(', ')}. Ábrelos para imprimir o enviar.`:'Pagado a CADU: no genera comprobante de Echo.'}</p>
+        <div class="acts">${f.length?`<button class="btn" onclick="cerrarSheet();ir('recibos-m60')">🧾 Ver comprobantes</button>`:''}<button class="btn gh" onclick="cerrarSheet();vPagos()">Listo</button></div></div>`;
+      box.querySelectorAll('input[type=checkbox]').forEach(c=>{c.disabled=true;});
+      return;
+    }
     const r=await rpc('pg_marcar_pagos',{...C,p_ids:ids});
     if(!r||!r.ok){toast('No se pudo aplicar.','err');b.disabled=false;b.textContent='Marcar como pagados';return;}
     const rd=await rpc('pg_pagos_destino',{...C,p_ids:ids,p_destino:destino}).catch(()=>null);
@@ -2111,16 +2160,16 @@ $('btnRef').onclick=async()=>{
   b.disabled=false; b.textContent='↻';
 };
 </script>
-<script src="/operaciones/condominios.js?v=20261204-destino"></script>
-<script src="/operaciones/panel-administracion.js?v=20261204-funciones-m60"></script>
+<script src="/operaciones/condominios.js?v=20261204-m60igual"></script>
+<script src="/operaciones/panel-administracion.js?v=20261204-m60igual"></script>
 <script src="/operaciones/rentas-convenios.js"></script>
 <script src="/formularios/inmuebles-datos.js"></script>
 <script src="/operaciones/publicaciones-inmuebles.js"></script>
 <script src="/operaciones/leads.js"></script>
-<script src="/operaciones/regularizacion-inline.js"></script>
+<script src="/operaciones/regularizacion-inline.js?v=20261204-m60igual"></script>
 <script src="/operaciones/fondo-reserva.js?v=20261112-recibo"></script>
 <script src="/operaciones/evidencias.js?v=20261203c"></script>
-<script src="/operaciones/representantes.js?v=20261204c"></script>
+<script src="/operaciones/representantes.js?v=20261204d"></script>
 <script>window.addEventListener("hashchange",()=>{const k=location.hash.slice(1);if(C.p_user&&(k==='regularizacion'&&condominioActivo.codigo==='M80'||menuCondominio().some(x=>x.k===k))&&V!==k)ir(k);});</script>
 </body>
 </html>

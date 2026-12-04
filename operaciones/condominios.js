@@ -24,9 +24,7 @@ function menuCondominio() {
   if (condominioActivo?.codigo==='M80') return [...cabecera,...MENU_CONDOMINIO,...MENU];
   if (condominioActivo?.codigo==='M60') {
     const equipo = puedeCrearCondominio ? [{k:'equipo-cond',t:'Accesos del equipo',i:'🔑'}] : [];
-    return [...cabecera,...VISTAS_M60,{k:'pago-m60',t:'Registrar mensualidad',i:'💳'},
-      {k:'historial-m60',t:'Mensualidades y fondo CADU',i:'🗓️'},
-      {k:'inventario-rentas',t:'Departamentos en renta',i:'🏠'},...MENU_CONDOMINIO,...equipo];
+    return [...cabecera,...MENU_CONDOMINIO,...VISTAS_M60,...equipo];
   }
   return [...cabecera,...MENU_CONDOMINIO];
 }
@@ -128,7 +126,7 @@ async function vHistorialM60() {
       <span class="sub">${Number(d.total)?f.offset+1:0}–${Math.min(f.offset+rows.length,Number(d.total))} de ${Number(d.total)}</span>
       <button class="btn gh sm" id="histNext" ${f.offset+rows.length>=Number(d.total)?'disabled':''}>Siguiente</button></div>
   </div>`;
-  $('nuevoPagoDesdeHistorial').onclick=()=>ir('pago-m60');
+  $('nuevoPagoDesdeHistorial').onclick=()=>ir('pagos');
   $('filtrarHistorialM60').onsubmit=e=>{
     e.preventDefault();f.anio=Number($('histAnio').value);f.edificio=$('histEdificio').value;
     f.busqueda=$('histBuscar').value.trim();f.offset=0;vHistorialM60().catch(error=>toast(error.message));
@@ -172,7 +170,7 @@ function cambiarCondominio(id,destinoSolicitado) {
   document.getElementById('btnNotif').classList.toggle('hide',siguiente.codigo!=='M80');
   cerrarSheet();
   pintarNav();
-  const porDefecto = siguiente.codigo==='M80'?'inicio':siguiente.codigo==='M60'?'resumen-local':'propietarios';
+  const porDefecto = siguiente.codigo==='M80'?'inicio':siguiente.codigo==='M60'?'inicio':'propietarios';
   const destino = destinoSolicitado || (V!=='portafolio' && menuCondominio().some(m=>m.k===V) ? V : porDefecto);
   if (siguiente.codigo==='M80') {
     const config = cargarCorte().catch(()=>{});
