@@ -1,0 +1,8 @@
+-- Portal de residentes M60/61 y residentes con adeudo en el portal de representantes (aplicado 2026-12-04). Solo objetos nuevos:
+--   tabla echo_privado.portal_m60_cuentas (contraseña propia, intentos fallidos, bloqueo 15 min)
+--   echo_privado.m60_portal_login2(usuario, contraseña): clave del padrón (60-A-101 / M60-A-101); contraseña inicial "Tulum" + clave (Tulum60-A-101)
+--   echo_privado.m60_pagos_unidad(unidad), echo_privado.evidencias_portal(condominio, servicio, antes)
+--   public.*_m60p: login_residente, mi_estado_cuenta, mis_datos, actualizar_mis_datos, aviso_activo, crear_incidencia,
+--     mi_convenio, portal_evidencias, cambiar_clave_residente, pago_info_residente
+--   public.pg_rep_panel_v3: panel v2 + lista de residentes del edificio con meses y adeudo + avances (jardinería)
+-- Nota: echo_privado.m60_portal_login y public.*_m60 (sin "p") quedaron con un error de nombres y no se usan.

@@ -153,8 +153,8 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(-
             <span><strong>Manzana 80</strong><small>Iniciar sesión</small></span>
             <span aria-hidden="true" class="manzana-arrow">→</span>
           </a></li>
-          <li><a class="manzana-link" href="/registro-propietarios">
-            <span><strong>Manzanas 60 y 61</strong><small>Avisos y registro de propietarios</small></span>
+          <li><a class="manzana-link" href="/portal?manzana=M60">
+            <span><strong>Manzanas 60 y 61</strong><small>Iniciar sesión</small></span>
             <span aria-hidden="true" class="manzana-arrow">→</span>
           </a></li>
         </ul>
@@ -770,6 +770,7 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(-
   </div>
 </div>
 
+<script src="/portal/m60.js?v=20261204"></script>
 <script>
 const SUPABASE_URL = 'https://nwqigjkmlkwyyblgqppm.supabase.co';
 const URL = SUPABASE_URL + '/rest/v1';
@@ -1645,7 +1646,7 @@ async function doLogin() {
     sesionPass = p;
     mpAuthPromise = iniciarSesionPago(u, p).then(tok => { mpAccessToken = tok; return tok; });
     document.getElementById('sb-nombre').textContent = residente.nombre_completo;
-    document.getElementById('sb-depto').textContent = 'Depto ' + residente.departamento + ' · Manzana 80';
+    document.getElementById('sb-depto').textContent = 'Depto ' + residente.departamento + ' · ' + (window.ECHO_MZ_NOMBRE || 'Manzana 80');
     document.getElementById('login-screen').classList.add('hidden');
     document.getElementById('portal').classList.remove('hidden');
     pintarDatos();
@@ -1678,7 +1679,7 @@ function pintarDatos() {
   // El saldo lo define exclusivamente cargarEstadoCuenta() — fuente única de verdad
   const deuda = 0;
   document.getElementById('kpi-pagados').textContent = pags.length;
-  document.getElementById('ec-sub').textContent = residente.nombre_completo + ' · Depto ' + residente.departamento + ' · Manzana 80';
+  document.getElementById('ec-sub').textContent = residente.nombre_completo + ' · Depto ' + residente.departamento + ' · ' + (window.ECHO_MZ_NOMBRE || 'Manzana 80');
 
   renderMovimientos(pagos.slice(0, 6));
   renderCuenta(pagos);

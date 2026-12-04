@@ -108,7 +108,8 @@ td{padding:9px 6px;border-bottom:1px solid var(--silver);vertical-align:middle}
   <main class="wrap" id="vista"></main>
   <nav class="tabs" id="tabs">
     <button class="tab" data-t="inicio"><span class="i">📊</span>Resumen</button>
-    <button class="tab" data-t="unidades"><span class="i">🏢</span>Unidades</button>
+    <button class="tab" data-t="unidades"><span class="i">👥</span>Residentes</button>
+    <button class="tab" data-t="avances"><span class="i">🌿</span>Avances</button>
     <button class="tab" data-t="archivos"><span class="i">📎</span>Archivos</button>
     <button class="tab" data-t="reportes"><span class="i">🔧</span>Reportes</button>
     <button class="tab" data-t="mas"><span class="i">☰</span>Más</button>
@@ -145,7 +146,7 @@ async function rpc(fn,args){
   return r.json();
 }
 async function cargar(){
-  const d=await rpc('pg_rep_panel_v2',{p_user:C.u,p_password:C.p,p_anio:F.anio});
+  const d=await rpc('pg_rep_panel_v3',{p_user:C.u,p_password:C.p,p_anio:F.anio});
   if(!d.ok)throw new Error(d.error||'No se pudo cargar.');
   const cod=String(d.perfil?.codigo||'').replace(/\D/g,'');
   if(MZ&&cod&&cod!==MZ)throw new Error('Tu usuario es de otra manzana. Entra por el link de la '+(MZ_NOMBRE[cod]||'tuya')+'.');
@@ -200,9 +201,9 @@ $('fLogin').onsubmit=async e=>{
 };
 $('refrescar').onclick=async()=>{try{await cargar();pintar();toast('Actualizado','good');}catch(e){toast(e.message,'err');}};
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>ir(b.dataset.t));
-function ir(t){if(!['inicio','unidades','archivos','reportes','mas'].includes(t))t='inicio';T=t;history.replaceState(null,'','#'+t);
+function ir(t){if(!['inicio','unidades','avances','archivos','reportes','mas'].includes(t))t='inicio';T=t;history.replaceState(null,'','#'+t);
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));window.scrollTo(0,0);pintar();}
-function pintar(){({inicio:vInicio,unidades:vUnidades,archivos:vArchivos,reportes:vReportes,mas:vMas})[T]();}
+function pintar(){({inicio:vInicio,unidades:vResidentes,avances:vAvances,archivos:vArchivos,reportes:vReportes,mas:vMas})[T]();}
 
 function filtroMes(){
   const anios=[2026,2027].filter(y=>y<=Number(hoyCancun.slice(0,4))+1);
@@ -279,6 +280,59 @@ function vUnidades(){
     </tbody></table></div>${us.length?'':'<div class="empty">Sin departamentos con este filtro.</div>'}</div>`;
   enlazarFiltro();
   $('fEst').onchange=()=>{F.estado=$('fEst').value;pintar();};
+}
+
+/* ---------- RESIDENTES Y ADEUDOS ---------- */
+const FR={q:'',estado:'todos',orden:'unidad'};
+function vResidentes(){
+  const todos=(D.residentes||[]).filter(r=>!F.edificio||r.edificio===F.edificio);
+  const conDeuda=todos.filter(r=>Number(r.adeudo)>0),total=conDeuda.reduce((s,r)=>s+Number(r.adeudo||0),0),alc=todos.length-conDeuda.length;
+  let it=todos.filter(r=>FR.estado==='todos'||(FR.estado==='deuda'?Number(r.adeudo)>0:FR.estado==='atraso'?Number(r.meses)>=3:Number(r.adeudo)<=0));
+  const q=FR.q.trim().toLowerCase();if(q)it=it.filter(r=>`${r.ident} ${r.nombre}`.toLowerCase().includes(q));
+  if(FR.orden==='deuda')it=it.slice().sort((a,b)=>Number(b.adeudo)-Number(a.adeudo));
+  const multi=D.perfil.rol==='manzana';
+  $('vista').innerHTML=`<div class="card"><h2>Residentes ${multi?'de la manzana':'del edificio '+esc(D.perfil.alcance)}</h2>
+    <p class="sub">Adeudo de cuotas vencidas al día de hoy, según los pagos registrados por Echo. Si alguien ya pagó y aquí no aparece, que envíe su comprobante a la administración.</p>
+    ${multi?`<label for="fEdR">Edificio</label><select id="fEdR"><option value="">Todos</option>${edificios().map(e=>`<option ${F.edificio===e?'selected':''}>${esc(e)}</option>`).join('')}</select>`:''}
+    <div class="grid2" style="grid-template-columns:1fr 1fr;margin-top:4px">
+      <div><label for="rQ">Buscar</label><input id="rQ" value="${esc(FR.q)}" placeholder="Depto o nombre"></div>
+      <div><label for="rE">Mostrar</label><select id="rE"><option value="todos">Todos</option><option value="deuda" ${FR.estado==='deuda'?'selected':''}>Con adeudo</option><option value="atraso" ${FR.estado==='atraso'?'selected':''}>3 meses o más</option><option value="corriente" ${FR.estado==='corriente'?'selected':''}>Al corriente</option></select></div>
+    </div>
+    <label for="rO">Ordenar</label><select id="rO"><option value="unidad">Por departamento</option><option value="deuda" ${FR.orden==='deuda'?'selected':''}>Mayor adeudo primero</option></select></div>
+  <div class="kpis">
+    <div class="kpi"><div class="l">Al corriente</div><div class="v" style="color:var(--ok)">${alc} <small style="font-size:.8rem;color:var(--muted)">de ${todos.length}</small></div></div>
+    <div class="kpi"><div class="l">Con adeudo</div><div class="v" style="color:var(--warn)">${conDeuda.length}</div></div>
+    <div class="kpi"><div class="l">Adeudo total</div><div class="v">${money(total)}</div></div>
+    <div class="kpi"><div class="l">3 meses o más</div><div class="v" style="color:var(--amber)">${todos.filter(r=>Number(r.meses)>=3).length}</div></div>
+  </div>
+  <div class="card"><h3>${it.length} departamento(s)</h3>
+    ${it.map(r=>{const d=Number(r.adeudo)>0;return `<div class="item"><div class="h"><div style="min-width:0"><b>${esc(r.ident)}</b> · <span>${esc(r.nombre)}</span>${r.convenio?' <span class="pill p-blue">convenio</span>':''}</div>
+      <span class="pill ${d?(Number(r.meses)>=3?'p-warn':'p-amb'):'p-ok'}">${d?money(r.adeudo):'Al corriente'}</span></div>
+      <div class="sub">${d?`${r.meses} ${Number(r.meses)===1?'mes':'meses'} sin pago registrado`:'Sin adeudo registrado'}${r.ultimo_pago?' · último pago '+fechaCorta(r.ultimo_pago):''}</div></div>`;}).join('')||'<div class="empty">Sin departamentos con este filtro.</div>'}
+  </div>
+  <p class="sub" style="padding:0 4px 10px">Información confidencial: úsala solo para dar seguimiento a tu edificio. No la publiques ni la reenvíes.</p>`;
+  if($('fEdR'))$('fEdR').onchange=()=>{F.edificio=$('fEdR').value;vResidentes();};
+  $('rQ').oninput=()=>{FR.q=$('rQ').value;clearTimeout(vResidentes.t);vResidentes.t=setTimeout(()=>{vResidentes();const i=$('rQ');i.focus();i.setSelectionRange(i.value.length,i.value.length);},250);};
+  $('rE').onchange=()=>{FR.estado=$('rE').value;vResidentes();};
+  $('rO').onchange=()=>{FR.orden=$('rO').value;vResidentes();};
+}
+
+/* ---------- AVANCES (jardinería y cobranza) ---------- */
+const FOTO_EV=ruta=>`${SB}/storage/v1/object/public/evidencias/${ruta}_t.jpg`;
+function vAvances(){
+  const a=D.avances||{},rs=a.resumen||{},vis=a.visitas||[],m=Number(hoyCancun.slice(5,7));
+  const st=stats(m,F.edificio),p=pct(st.pag,st.total);
+  const meses=Array.from({length:mesesVisibles()},(_,i)=>{const x=stats(i+1,F.edificio);return{m:i+1,p:pct(x.pag,x.total)};});
+  $('vista').innerHTML=`<div class="card hero"><div style="opacity:.85;font-weight:600">Avance de cobranza · ${MES[m]}${F.edificio?' · '+esc(F.edificio):D.perfil.rol==='edificio'?' · Edificio '+esc(D.perfil.alcance):''}</div>
+      <div class="big">${p}%</div><div>${st.pag} de ${st.total} departamentos con pago registrado</div><div class="track"><span style="width:${p}%"></span></div></div>
+    <div class="card"><h3>Mes por mes</h3>${meses.map(x=>`<div class="row"><span class="n">${MES[x.m].slice(0,3)}</span><div class="bar"><span style="width:${x.p}%;background:${x.p>=70?'var(--ok)':x.p>=40?'var(--amber)':'var(--warn)'}"></span></div><span class="pc">${x.p}%</span></div>`).join('')}</div>
+    <div class="kpis"><div class="kpi"><div class="l">Visitas este mes</div><div class="v">${rs.visitas_mes||0}</div></div><div class="kpi"><div class="l">Fotos este mes</div><div class="v">${rs.fotos_mes||0}</div></div>
+      <div class="kpi"><div class="l">Zonas atendidas</div><div class="v">${rs.zonas_mes||0}</div></div><div class="kpi"><div class="l">Última visita</div><div class="v" style="font-size:1rem">${rs.ultima?fechaCorta(rs.ultima):'—'}</div></div></div>
+    <div class="card"><h3>Jardinería y mantenimiento</h3><p class="sub">Evidencias que el equipo de Echo publica de las áreas comunes.</p>
+      ${vis.length?vis.map(v=>`<div class="item"><div class="h"><b>${esc(v.zona||'Áreas comunes')}</b><span class="sub">${fechaCorta(v.fecha)}</span></div>
+        ${v.tareas&&v.tareas.length?`<div class="sub">${esc([].concat(v.tareas).join(' · '))}</div>`:''}${v.nota?`<p style="margin:6px 0 0;font-size:.9rem">${esc(v.nota)}</p>`:''}
+        <div style="display:flex;gap:6px;overflow-x:auto;margin-top:8px">${(v.fotos||[]).slice(0,8).map(f=>`<a href="${FOTO_EV(f.ruta).replace('_t.jpg','.jpg')}" target="_blank" rel="noopener"><img src="${FOTO_EV(f.ruta)}" alt="Foto de ${esc(v.zona||'la visita')}" loading="lazy" style="width:92px;height:92px;object-fit:cover;border-radius:10px;flex:none;background:var(--silver)"></a>`).join('')}</div></div>`).join('')
+      :'<div class="empty">Aún no hay evidencias publicadas.</div>'}</div>`;
 }
 
 /* ---------- ARCHIVOS ---------- */
