@@ -132,6 +132,9 @@ async function evRecibir(archivos) {
       $('evProg')?.classList.add('hide'); return;
     }
     const ya = new Set(EV.grupos.flatMap(g => g.fotos.map(f => f.firma)));
+    const huellas = EV.grupos.flatMap(g => g.fotos.map(f => f.huella)).filter(Boolean);
+    // La foto original va primero: así un reenvío posterior se reconoce como repetido y no cambia la fecha.
+    imagenes.sort((a, b) => String(evFechaNombre(a.nombre)?.ts || a.nombre).localeCompare(String(evFechaNombre(b.nombre)?.ts || b.nombre)));
     const listas = [];
     for (let i = 0; i < imagenes.length; i++) {
       const im = imagenes[i];
@@ -141,9 +144,13 @@ async function evRecibir(archivos) {
       ya.add(firma);
       try {
         const c = await evComprimir(im.blob);
+        const huella = await evHuella(c.mini).catch(() => null);
+        if (huella && huellas.some(h => evDistancia(h, huella) <= 4)) { omitidos.dup++; continue; }
+        if (huella) huellas.push(huella);
         const meta = chat?.adj[im.nombre.toLowerCase()] || null;
         const cuando = evFechaNombre(im.nombre) || await evFechaExif(im.blob) || (meta && { fecha: meta.fecha, ts: null }) || evFechaMod(im.mod);
-        listas.push({ k: evUid(), firma, nombre: im.nombre, ...c, fecha: cuando.fecha, ts: cuando.ts, autor: meta?.autor || null, etapa: null, url: URL.createObjectURL(c.mini) });
+        listas.push({ k: evUid(), firma, huella, nombre: im.nombre, ...c, fecha: cuando.fecha, ts: cuando.ts, autor: meta?.autor || null,
+          desc: meta?.desc || '', rafaga: meta?.rafaga || null, pos: meta?.pos ?? 0, etapa: null, url: URL.createObjectURL(c.mini) });
       } catch (e) {
         if (/heic|heif/i.test(im.nombre) || /heic|heif/i.test(im.blob.type)) omitidos.heic++; else omitidos.error++;
       }
@@ -192,25 +199,67 @@ async function evLeerZip(archivo, omitidos) {
   return { imagenes, chat };
 }
 
-/* Chat exportado: quién mandó cada foto y los mensajes de texto por día. */
+/* Chat exportado: quién mandó cada foto, su descripción y los mensajes del día.
+   WhatsApp manda un álbum como varias líneas seguidas: la descripción va solo en la primera,
+   así que las fotos siguientes del mismo autor (≤3 min) la heredan. */
+const EV_SISTEMA = /omitid|omitted|se eliminó|deleted|<adjunt|<attached|multimedia|mensaje eliminado|cifrado de extremo|end-to-end|creaste el grupo|created group|añadiste|añadió|added|salió del grupo|left$|cambió (el asunto|la imagen|el ícono|la descripción|tu código)|changed the (subject|group)/i;
 function evLeerChat(txt) {
   const adj = {}, textos = [];
-  const re = /^‎?\[?(\d{1,2})\/(\d{1,2})\/(\d{2,4}),?\s+(\d{1,2}):(\d{2})(?::\d{2})?\s*(?:[ap]\.?\s?m\.?)?\s*\]?\s*(?:-\s+)?([^:]{1,40}):\s?(.*)$/i;
-  let actual = null;
+  const re = /^[‎‏]?\[?(\d{1,2})\/(\d{1,2})\/(\d{2,4}),?\s+(\d{1,2}):(\d{2})(?::\d{2})?\s*(?:[ap]\.?\s?m\.?)?\s*\]?\s*(?:-\s+)?([^:]{1,40}):\s?(.*)$/i;
+  let actual = null, rafaga = null, nRafaga = 0;
   for (const linea of String(txt).split(/\r?\n/)) {
     const m = linea.match(re);
     if (!m) { if (actual && linea.trim()) actual.texto += '\n' + linea.trim(); continue; }
     let d = +m[1], mo = +m[2], y = +m[3]; if (y < 100) y += 2000; if (mo > 12 && d <= 12) [d, mo] = [mo, d];
-    const fecha = `${y}-${evPad(mo)}-${evPad(d)}`, autor = m[6].replace(/‎/g, '').trim(), msg = m[7].replace(/[‎‏]/g, '').trim();
-    const archivo = msg.match(/([\w\-. ()]+\.(?:jpe?g|png|webp|heic|heif|mp4|mov|opus))/i);
+    const fecha = `${y}-${evPad(mo)}-${evPad(d)}`, minuto = (+m[4]) * 60 + (+m[5]);
+    const autor = m[6].replace(/[‎‏]/g, '').trim(), msg = m[7].replace(/[‎‏]/g, '').trim();
+    const archivo = msg.match(/([\w\-.()]+\.(?:jpe?g|png|webp|heic|heif|mp4|mov|opus))/i);
     actual = null;
-    if (archivo) adj[archivo[1].trim().toLowerCase()] = { autor, fecha };
-    else if (msg && !/omitid|omitted|se eliminó|deleted|<adjunt|<attached|multimedia|mensaje eliminado|cifrado de extremo|end-to-end/i.test(msg)) {
-      actual = { fecha, autor, texto: msg }; textos.push(actual);
+    if (archivo) {
+      const desc = msg.slice(0, archivo.index).replace(/<\s*(adjunto|attached|archivo)?\s*:?\s*$/i, '').replace(/[<>]/g, '').trim();
+      const sigue = rafaga && rafaga.autor === autor && rafaga.fecha === fecha && minuto - rafaga.minuto <= 3;
+      if (desc && !EV_SISTEMA.test(desc)) rafaga = { id: ++nRafaga, autor, fecha, minuto, desc, n: 0 };
+      else if (!sigue) rafaga = { id: ++nRafaga, autor, fecha, minuto, desc: '', n: 0 };
+      rafaga.minuto = minuto;
+      adj[archivo[1].trim().toLowerCase()] = { autor, fecha, desc: rafaga.desc, rafaga: rafaga.id, pos: rafaga.n++ };
+    } else if (/(video|imagen|foto|gif)\s+omitid[oa]|(video|image) omitted/i.test(msg)) {
+      // "Cómo estaba y cómo quedó <video omitido>": la descripción aplica a las fotos que siguen.
+      const desc = msg.replace(/<?\s*(video|imagen|foto|gif|image)\s+omit\w*\s*>?/ig, '').trim();
+      rafaga = desc ? { id: ++nRafaga, autor, fecha, minuto, desc, n: 0 } : null;
+    } else if (msg && !EV_SISTEMA.test(msg)) {
+      rafaga = null; actual = { fecha, autor, texto: msg }; textos.push(actual);
     }
   }
   return { adj, textos };
 }
+/* Servicio y zona sugeridos a partir de lo que escribió el equipo. */
+function evServicioDe(t) {
+  t = (t || '').toLowerCase();
+  if (/pint|llave|tuber|plomer|el[eé]ctric|foco|repar|herrer|impermeab/.test(t)) return 'mantenimiento';
+  if (/alberca|alverca|piscina|cloro|candado/.test(t)) return 'alberca';
+  if (/baño|bano|palapa|basura|contene|coten|barr|varr|trape/.test(t)) return 'limpieza';
+  return 'jardineria';
+}
+const evEsJardin = t => /jard|pasto|c[eé]sped|pod|plant|siembr|sopl|rastr|hoja|verde|berde|[aá]rbol|arbust|deshierb|riego|regar/i.test(t || '');
+function evZonaDe(t) {
+  t = (t || '').toLowerCase();
+  if (/alberca|alverca|piscina/.test(t)) return 'Alberca';
+  if (/juego|guejo/.test(t)) return 'Área de juegos';
+  if (/contene|coten|basura/.test(t)) return 'Área de contenedores';
+  if (/baño|bano|palapa/.test(t)) return 'Baños y palapa';
+  return '';
+}
+/* Huella visual (dHash 64 bits) para detectar fotos reenviadas con otro nombre. */
+async function evHuella(blob) {
+  const b = await createImageBitmap(blob);
+  const cv = document.createElement('canvas'); cv.width = 9; cv.height = 8;
+  const cx = cv.getContext('2d'); cx.drawImage(b, 0, 0, 9, 8); b.close?.();
+  const px = cx.getImageData(0, 0, 9, 8).data, g = i => px[i * 4] * .3 + px[i * 4 + 1] * .59 + px[i * 4 + 2] * .11;
+  const bits = [];
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) bits.push(g(y * 9 + x) > g(y * 9 + x + 1) ? 1 : 0);
+  return bits;
+}
+const evDistancia = (a, b) => a.reduce((s, v, i) => s + (v !== b[i]), 0);
 function evUnirChat(a, b) { if (!a) return b; return { adj: { ...a.adj, ...b.adj }, textos: a.textos.concat(b.textos) }; }
 
 /* Fecha: nombre del archivo (WhatsApp) → EXIF → chat → fecha del archivo. */
@@ -292,23 +341,55 @@ async function evComprimir(blob) {
 /* ================= Borrador (revisión antes de publicar) ================= */
 function evAgrupar(fotos, chat) {
   const hoy = evHoy();
-  const autoresDe = fs => [...new Set(fs.map(f => f.autor).filter(Boolean))];
-  const porDia = {};
-  fotos.forEach(f => { if (f.fecha > hoy) f.fecha = hoy; (porDia[f.fecha] ||= []).push(f); });
-  Object.entries(porDia).forEach(([fecha, fs]) => {
+  const autoresDe = fs => [...new Set(fs.map(f => f.autor).filter(a => a && !/^echo\b/i.test(a)))];
+  // "Antes y después" en la descripción: la primera foto del álbum es el antes y la última el después.
+  const porRafaga = {};
+  fotos.forEach(f => { if (f.rafaga) (porRafaga[f.rafaga] ||= []).push(f); });
+  Object.values(porRafaga).forEach(fs => {
+    if (fs.length < 2 || !/antes\s*y\s*desp/i.test(fs[0].desc)) return;
+    fs.sort((a, b) => a.pos - b.pos); fs[0].etapa = 'antes'; fs[fs.length - 1].etapa = 'despues';
+  });
+  const grupos = {}, ultimo = {};
+  const minutos = ts => ts ? (+ts.slice(11, 13)) * 60 + (+ts.slice(14, 16)) : null;
+  [...fotos].sort((a, b) => String(a.ts || '').localeCompare(String(b.ts || ''))).forEach(f => {
+    if (f.fecha > hoy) f.fecha = hoy;
+    f.servicio = evServicioDe(f.desc);
+    // Sin palabra clave clara, la foto sigue con lo que ese autor reportaba hace poco (p. ej. "así queda el antes y después" de la pintura).
+    const clave = f.fecha + '|' + f.autor, prev = ultimo[clave], m = minutos(f.ts);
+    if (f.servicio === 'jardineria' && !evEsJardin(f.desc) && prev && m != null && m - prev.m <= 90) f.servicio = prev.servicio;
+    if (f.autor && m != null && (f.desc || !prev)) ultimo[clave] = { servicio: f.servicio, m };
+    else if (prev && m != null) prev.m = m;
+    (grupos[f.fecha + '|' + f.servicio] ||= []).push(f);
+  });
+  Object.entries(grupos).forEach(([clave, fs]) => {
+    const [fecha, servicio] = clave.split('|');
     fs.sort((a, b) => String(a.ts || '').localeCompare(String(b.ts || '')));
-    const existente = EV.grupos.find(g => g.fecha === fecha && !g.enviado);
-    const textos = (chat?.textos || []).filter(t => t.fecha === fecha && t.texto.length > 3);
+    const descs = [...new Map(fs.filter(f => f.desc).map(f => [f.desc.toLowerCase(), { fecha, autor: f.autor, texto: f.desc, foto: true }])).values()]
+      .filter(t => !/^(holis?|hola|buen[oa]s? d[ií]as?)?[\s,]*(ya\s+)?(estoy\s+)?en mi [aá]rea$/i.test(t.texto.replace(/^(holis?|hola)?\s*(buen[oa]?s?\s*d[ií]as?)?\s*/i, '').trim()));
+    const textos = (chat?.textos || []).filter(t => t.fecha === fecha && t.texto.length > 3 && evServicioDe(t.texto) === servicio);
+    const zonas = fs.map(f => evZonaDe(f.desc)).filter(Boolean);
+    const zona = zonas.sort((a, b) => zonas.filter(z => z === b).length - zonas.filter(z => z === a).length)[0] || '';
+    const existente = EV.grupos.find(g => g.fecha === fecha && g.servicio === servicio && !g.visitaId);
     if (existente) {
-      existente.fotos.push(...fs);
-      existente.chat = existente.chat.concat(textos);
+      existente.fotos.push(...fs); existente.chat = existente.chat.concat(descs, textos);
       if (!existente.equipo) existente.equipo = evNombres(autoresDe(existente.fotos));
+      if (!existente.zona) existente.zona = zona;
       return;
     }
-    EV.grupos.push({ id: evUid(), fecha, servicio: 'jardineria', zona: '', tareas: [], nota: '', equipo: evNombres(autoresDe(fs)), fotos: fs, chat: textos, sel: new Set() });
+    EV.grupos.push({ id: evUid(), fecha, servicio, zona, tareas: [], nota: '', equipo: evNombres(autoresDe(fs)), fotos: fs, chat: descs.concat(textos), sel: new Set() });
   });
-  EV.grupos.sort((a, b) => b.fecha.localeCompare(a.fecha));
+  EV.grupos.sort((a, b) => b.fecha.localeCompare(a.fecha) || a.servicio.localeCompare(b.servicio));
 }
+/* Deja la nota presentable para residentes: mayúscula inicial y punto final. */
+const EV_CORRIGE = [[/\bvarr/gi, 'barr'], [/\balverca\b/gi, 'alberca'], [/\bse sierra\b/gi, 'se cierra'], [/\boy\b/gi, 'hoy'], [/\bboy\b/gi, 'voy'],
+  [/\bapintar\b/gi, 'a pintar'], [/\barias?\b/gi, m => /s$/i.test(m) ? 'áreas' : 'área'], [/\barea(s?)\b/gi, 'área$1'], [/\bberdes?\b/gi, 'verdes'], [/\babans[oó]\b/gi, 'avanzó'],
+  [/\bsopletiando\b/gi, 'sopleteando'], [/\brastriyando\b/gi, 'rastrillando'], [/\bguejos\b/gi, 'juegos'], [/\bcoten\d?dores\b/gi, 'contenedores'], [/\bsequedad\b/gi, 'se quedó'],
+  [/\bdecho\b/gi, 'de hecho'], [/\baser\b/gi, 'hacer'], [/\bdela\b/gi, 'de la'], [/\bdespues\b/gi, 'después'], [/\bBA\b/g, 'va'], [/\bcansando con la podado\b/gi, 'avanzando con la poda'],
+  [/\bpinto\b/gi, 'pintó'], [/\bcorto\b/gi, 'cortó'], [/\bquedo\b/gi, 'quedó'], [/\bcambio\b/gi, 'cambió'], [/\btrasplantado\b/gi, 'trasplantando'], [/\bal rededor\b/gi, 'alrededor'],
+  [/\bjardin\b/gi, 'jardín'], [/\bcesped\b/gi, 'césped'], [/\baqui\b/gi, 'aquí'], [/\bcomo\b(?= (quedó|estaba))/gi, 'cómo']];
+function evPulir(t) { t = String(t || '').replace(/\s+/g, ' ').trim();
+  t = t.replace(/^(holis?|hola)[\s,!]*(buen[oa]?s?\s+d[ií]as?)?[\s,!]*/i, '').replace(/^buen[oa]?s?\s+d[ií]as?[\s,!]*/i, '');
+  EV_CORRIGE.forEach(([re, v]) => { t = t.replace(re, v); }); if (!t) return t; t = t.charAt(0).toUpperCase() + t.slice(1); return /[.!?]$/.test(t) ? t : t + '.'; }
 function evNombres(a) { const n = a.map(x => x.replace(/^[~\s]+/, '').split(' ')[0]).filter(x => x && !/^\+?\d/.test(x)); return n.length < 2 ? (n[0] || '') : n.slice(0, -1).join(', ') + ' y ' + n[n.length - 1]; }
 
 function evPintarBorrador() {
@@ -322,7 +403,7 @@ function evPintarBorrador() {
     ${EV.grupos.map(g => {
       const s = EV_SERV[g.servicio];
       const tareas = [...new Set([...s.tareas, ...g.tareas])];
-      const chatTxt = g.chat.map(t => `${t.autor}: ${t.texto}`).join('\n').slice(0, 900);
+      const chatTxt = g.chat.map(t => `${t.foto ? '📷 ' : ''}${t.autor}: ${t.texto}`).join('\n').slice(0, 900);
       return `
       <section class="ev-grupo" data-g="${g.id}">
         <div class="ev-ghead"><span class="dia">${esc(evDia(g.fecha))}</span>
@@ -340,13 +421,13 @@ function evPintarBorrador() {
             <input data-otra placeholder="＋ Otro trabajo…" maxlength="40" style="width:auto;flex:1;min-width:150px;padding:7px 12px;border-radius:999px;font-size:.85rem"></div>
           <div style="margin-top:12px"><label>Nota para residentes (opcional)</label>
             <textarea data-f="nota" maxlength="1000" placeholder="Ej. Se podaron las palmeras del acceso y se retiró la hoja seca de los andadores.">${esc(g.nota)}</textarea>
-            ${chatTxt ? `<div class="ev-chat"><b>💬 Mensajes del chat de ese día</b> · solo tú los ves<p>${esc(chatTxt)}</p>
+            ${chatTxt ? `<div class="ev-chat"><b>💬 Lo que reportó el equipo ese día</b> · solo tú lo ves<p>${esc(chatTxt)}</p>
               <button class="btn gh sm" data-acc="usarchat">Usar como nota</button></div>` : ''}
           </div>
           <label style="margin-top:14px">Fotos · toca una para seleccionarla; usa la etiqueta para marcar <b>Antes</b> o <b>Después</b></label>
           <div class="ev-fotos">${g.fotos.map(f => `
             <div class="ev-ft ${g.sel.has(f.k) ? 'sel' : ''}" data-k="${f.k}">
-              <img src="${f.url}" alt="${esc(f.nombre)}" data-acc="sel">
+              <img src="${f.url}" alt="${esc(f.desc || f.nombre)}" title="${esc(f.desc ? f.autor + ': ' + f.desc : f.nombre)}" data-acc="sel">
               <button class="et ${f.etapa || ''}" data-acc="etapa" title="Marcar antes / después">${f.etapa === 'antes' ? 'Antes' : f.etapa === 'despues' ? 'Después' : '＋ Etapa'}</button>
               <button class="x" data-acc="quitar" aria-label="Quitar foto">✕</button>
               ${f.ts ? `<span class="hora">${esc(String(f.ts).slice(11, 16))}</span>` : ''}
@@ -393,7 +474,8 @@ function evPintarBorrador() {
       const tile = a.closest('.ev-ft'), f = tile && g.fotos.find(x => x.k === tile.dataset.k);
       switch (a.dataset.acc) {
         case 'descartar': if (confirm(`¿Descartar la jornada del ${evDia(g.fecha)}?`)) { g.fotos.forEach(x => URL.revokeObjectURL(x.url)); EV.grupos = EV.grupos.filter(x => x !== g); evPintarCarga(); evPintarBorrador(); } return;
-        case 'usarchat': g.nota = g.chat.map(t => t.texto).join('\n').slice(0, 1000); evPintarBorrador(); return;
+        case 'usarchat': { const fuente = g.chat.some(t => t.foto) ? g.chat.filter(t => t.foto) : g.chat;
+          g.nota = [...new Set(fuente.map(t => evPulir(t.texto)).filter(t => !/^(antes y despu[eé]s|limpio)\.?$/i.test(t)))].join('\n').slice(0, 1000); evPintarBorrador(); return; }
         case 'sel': g.sel.has(f.k) ? g.sel.delete(f.k) : g.sel.add(f.k); break;
         case 'etapa': f.etapa = f.etapa === null ? 'antes' : f.etapa === 'antes' ? 'despues' : null; break;
         case 'quitar': URL.revokeObjectURL(f.url); g.fotos = g.fotos.filter(x => x !== f); g.sel.delete(f.k); break;
