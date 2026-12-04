@@ -1,0 +1,5 @@
+-- Control de alberca (/alberca):
+-- 1) La bitácora del día usa la hora de Tulum (America/Cancun); antes usaba el día UTC y se reiniciaba a las 19:00.
+-- 2) Incidencias filtradas por condominio del usuario de alberca.
+-- 3) Se crea vig_actualizar_incidencia, que la página ya llamaba y no existía.
+-- (Aplicado en producción el 2026-12-03 vía execute_sql; ver definición vigente en la base.)
