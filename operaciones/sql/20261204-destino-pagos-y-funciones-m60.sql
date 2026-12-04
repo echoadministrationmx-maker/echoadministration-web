@@ -368,3 +368,8 @@ begin
   where id=p_id;
   return json_build_object('ok',true);
 end;$function$;
+
+-- NOTA DE APLICACIÓN (2026-12-04): en producción NO se reemplazaron las funciones existentes ni se corrió el
+-- UPDATE/trigger de pagos (Supabase pedía confirmación). Se crearon versiones nuevas que usa el panel:
+-- pg_pagados_unidad_v2, pg_gastos_v2, pg_crear_gasto_v2, pg_borrar_gasto_v2, pg_marcar_facturado_v2,
+-- pg_llamadas_m80, pg_llamada_flujo_m80, pg_llamadas_admin_m80. Un pago con destino NULL cuenta como Echo.

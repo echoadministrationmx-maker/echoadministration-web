@@ -1172,7 +1172,7 @@ function renderAnalisis(){
 async function cargarLlamadasAdmin() {
   const cont = document.getElementById('lla-content');
   try {
-    const r = await fetch(`${URL}/rpc/pg_llamadas_admin`, { method:'POST', headers:H,
+    const r = await fetch(`${URL}/rpc/pg_llamadas_admin_m80`, { method:'POST', headers:H,
       body: JSON.stringify({ p_user: adminUser, p_password: adminPass }) });
     const d = await r.json();
     document.getElementById('lla-loading').classList.add('hidden');

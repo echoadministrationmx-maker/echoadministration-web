@@ -429,7 +429,7 @@ async function render(){
 /* ---------- INICIO ---------- */
 async function vInicio(){
   if(!D.an){D.an=await rpc('pg_analisis',{...C,p_anio:CORTE.anio,p_mes:CORTE.mes});}
-  if(!D.ll){D.ll=await rpc('pg_llamadas',{...C,p_flujo:null});}
+  if(!D.ll){D.ll=await rpc('pg_llamadas_m80',{...C,p_flujo:null});}
   if(!D.inc){D.inc=await rpc('pg_incidencias',C);}
   const g=D.an.global||{}, ed=(D.an.edificios||[]), cj=D.an.caja||{};
   const llp=D.ll&&D.ll.resumen?Number(D.ll.resumen.pendiente_revision||0):0;
@@ -1011,10 +1011,8 @@ async function marcarPagos(u,d){
     const destino=box.querySelector('#pagDestino button.on')?.dataset.d||'Nueva administración';
     const r=await rpc('pg_marcar_pagos',{...C,p_ids:ids});
     if(!r||!r.ok){toast('No se pudo aplicar.','err');b.disabled=false;b.textContent='Marcar como pagados';return;}
-    if(destino!=='Nueva administración'){
-      const rd=await rpc('pg_pagos_destino',{...C,p_ids:ids,p_destino:destino});
-      if(!rd?.ok)toast('Pagos marcados, pero no se guardó que fueron a '+destino+'. Corrígelo en "Corregir un pago".','err');
-    }
+    const rd=await rpc('pg_pagos_destino',{...C,p_ids:ids,p_destino:destino}).catch(()=>null);
+    if(!rd?.ok)toast('Pagos marcados, pero no se guardó a quién se pagó. Corrígelo en "Corregir un pago".','err');
     toast(r.marcados+' mes(es) marcados · pagado a '+(destino==='CADU'?'CADU':'Echo'),'good');
     D.units=null; D.cob=null; D.an=null; D.hi=null;
     zonaRecibo(u,d,conceptos,total);
@@ -1112,7 +1110,7 @@ async function zonaPagados(u){
   const z=$('pagadosZone');
   if(z.innerHTML){z.innerHTML='';return;}
   z.innerHTML='<p class="sub">Cargando…</p>';
-  const d=await rpc('pg_pagados_unidad',{...C,p_id_residente:u.id_residente});
+  const d=await rpc('pg_pagados_unidad_v2',{...C,p_id_residente:u.id_residente});
   const pg=(d.pagados||[]);
   if(!pg.length){z.innerHTML='<p class="sub">Esta unidad no tiene pagos registrados.</p>';return;}
   z.innerHTML=`<p class="sub" style="margin-top:9px">Selecciona pagos para cambiar a quién se pagó o, si se registraron por error, regresarlos a pendiente.</p>
@@ -1531,7 +1529,7 @@ let llF='pendiente_revision';
 const FLUJO={pendiente_revision:['Por revisar','p-amb'],revisada:['Revisada','p-blue'],enviada_admin:['Enviada a Administración','p-ok'],archivada:['Archivada','p-gray']};
 async function vLlamadas(){
   const cond=condominioActivo;
-  D.ll=esM80()?await rpc('pg_llamadas',{...C,p_flujo:null}):await rpc('pg_llamadas_cond',{...C,p_condominio:cond.id,p_flujo:null});
+  D.ll=esM80()?await rpc('pg_llamadas_m80',{...C,p_flujo:null}):await rpc('pg_llamadas_cond',{...C,p_condominio:cond.id,p_flujo:null});
   if(cond!==condominioActivo||V!=='llamadas')return;
   if(!D.ll||D.ll.ok===false)throw new Error(D.ll?.error||'No se pudieron cargar las llamadas.');
   const r=D.ll.resumen||{}, todas=D.ll.llamadas||[];
@@ -1574,7 +1572,7 @@ async function vLlamadas(){
   $('lllist').querySelectorAll('[data-arc]').forEach(b=>b.onclick=()=>flujoLlamada(b.dataset.arc,'archivada',null,null));
 }
 async function flujoLlamada(id,flujo,obs,seg){
-  const d=esM80()?await rpc('pg_llamada_flujo',{...C,p_id:Number(id),p_flujo:flujo,p_obs:obs,p_seguimiento:seg})
+  const d=esM80()?await rpc('pg_llamada_flujo_m80',{...C,p_id:Number(id),p_flujo:flujo,p_obs:obs,p_seguimiento:seg})
     :await rpc('pg_llamada_flujo_cond',{...C,p_condominio:condominioActivo.id,p_id:Number(id),p_flujo:flujo,p_obs:obs,p_seguimiento:seg});
   if(d&&d.ok){toast(flujo==='enviada_admin'?'Enviada a Administración':'Actualizada','good');cerrarSheet();vLlamadas();}
   else toast('No se pudo actualizar.','err');
@@ -1729,7 +1727,7 @@ async function vAvisos(){
 /* ---------- GASTOS E IVA ---------- */
 async function vGastos(){
   const cond=condominioActivo, per=periodo();
-  D.ga=await rpc('pg_gastos',{...C,p_condominio:cond.id,p_anio:per.anio,p_mes:per.mes});
+  D.ga=await rpc('pg_gastos_v2',{...C,p_condominio:cond.id,p_anio:per.anio,p_mes:per.mes});
   if(cond!==condominioActivo||V!=='gastos')return;
   if(!D.ga||D.ga.ok===false)throw new Error('No se pudieron cargar los gastos.');
   const sp=selPeriodo(()=>vGastos());
@@ -1782,19 +1780,19 @@ async function vGastos(){
     const co=$('gCo').value.trim(), s=Number($('gS').value);
     if(!co||!s){toast('Concepto y subtotal son obligatorios.','err');return;}
     const b=$('gG');b.disabled=true;b.innerHTML='<span class="sp"></span>';
-    const r2=await rpc('pg_crear_gasto',{...C,p_condominio:cond.id,p_fecha:$('gF').value||null,p_proveedor:$('gP').value.trim(),
+    const r2=await rpc('pg_crear_gasto_v2',{...C,p_condominio:cond.id,p_fecha:$('gF').value||null,p_proveedor:$('gP').value.trim(),
       p_concepto:co,p_categoria:$('gC').value,p_subtotal:s,p_iva:Number($('gI').value)||0,
       p_facturado:$('gFa').value==='si',p_uuid:$('gU').value.trim(),p_forma:$('gFo').value,p_notas:null});
     if(r2&&r2.ok){toast('Gasto registrado','good');vGastos();}else{toast('No se pudo guardar.','err');b.disabled=false;b.textContent='Guardar gasto';}
   };
   $('vista').querySelectorAll('[data-gf]').forEach(b=>b.onclick=async()=>{
     let uuid=null; if(b.dataset.v==='1')uuid=prompt('UUID o folio de la factura (opcional):')||null;
-    const r2=await rpc('pg_marcar_facturado',{...C,p_id:Number(b.dataset.gf),p_facturado:b.dataset.v==='1',p_uuid:uuid});
+    const r2=await rpc('pg_marcar_facturado_v2',{...C,p_id:Number(b.dataset.gf),p_facturado:b.dataset.v==='1',p_uuid:uuid});
     if(r2&&r2.ok){toast('Actualizado','good');vGastos();}
   });
   $('vista').querySelectorAll('[data-gd]').forEach(b=>b.onclick=async()=>{
     if(!confirm('¿Borrar este gasto?'))return;
-    const r2=await rpc('pg_borrar_gasto',{...C,p_id:Number(b.dataset.gd)});
+    const r2=await rpc('pg_borrar_gasto_v2',{...C,p_id:Number(b.dataset.gd)});
     if(r2&&r2.ok){toast('Borrado','good');vGastos();}
   });
 }
