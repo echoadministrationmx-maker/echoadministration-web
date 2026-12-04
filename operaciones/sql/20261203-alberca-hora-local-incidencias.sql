@@ -9,3 +9,8 @@
 -- vig_unidad (propietario, correo, teléfono, rentero activo, chip), vig_registrar_visita
 -- (tipo residente/rentero, nombre, personas, chip; guarda el chip del depto si no tenía).
 -- accesos_alberca.tipo_visitante; vig_tablero devuelve tipo_visitante y "dentro" cuenta personas.
+
+-- 2026-12-04: vig_registrar_visita(… p_email, p_telefono): correo y celular editables.
+-- Residente → actualiza residentes.email/telefono (marca contacto_verificado_por='alberca:<usuario>').
+-- Rentero → actualiza el rentero activo o lo da de alta en inquilinos (y marca el depa como rentando).
+-- Nunca borra un dato existente si el campo se deja vacío.

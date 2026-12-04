@@ -97,6 +97,9 @@
   .dato .k{width:22px;text-align:center;flex:none}
   .dato .vacio{color:#a0a8b5;font-style:italic}
   .dato a{color:var(--blue);font-weight:700;text-decoration:none}
+  .cambio{font-size:.74rem;color:var(--blue);font-weight:700;margin-top:5px}
+  .con-btn{display:flex;gap:8px}.con-btn input{flex:1}
+  .llamar{flex:none;width:52px;border-radius:12px;border:1.5px solid var(--mid);background:#fff;display:grid;place-items:center;font-size:1.25rem;text-decoration:none}
   .usar{margin-top:7px;background:var(--silver);border:1px dashed #b9c3d6;border-radius:10px;padding:8px 11px;font-family:inherit;font-size:.82rem;color:#485061;cursor:pointer;text-align:left;width:100%}
   .campo{margin-top:15px}
   .pie-fijo{position:sticky;bottom:70px;margin-top:14px}
@@ -307,11 +310,11 @@ function pintarFicha(){
   const esR=V.tipo==='rentero';
   const sugerido=esR?(r&&r.nombre)||f.ocupante:f.propietario;
   const chipSug=esR?(r&&r.chip)||'':f.chip||'';
+  const telSug=(esR?(r&&r.telefono):f.telefono)||'', mailSug=(esR?(r&&r.email):f.email)||'';
   $('vFicha').innerHTML=`
     <div class="card">
       <div style="display:flex;align-items:center;gap:9px;margin-bottom:6px"><b style="font-size:.8rem;color:#6a7382;text-transform:uppercase;letter-spacing:.04em">Propietario</b><span class="badge ${cls}" style="margin-left:auto">${txt}</span></div>
       <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px">${esc(f.propietario||'Sin nombre registrado')}</div>
-      ${dato('✉️',f.email,'mail')}${dato('📞',f.telefono,'tel')}
       ${Number(f.vencidos)>0?`<div style="background:var(--amberbg);color:var(--amber);border-radius:11px;padding:11px 12px;margin-top:10px;font-size:.84rem;font-weight:600">Recuérdale amablemente que tiene cuotas pendientes y que puede pagar en el portal.</div>`:''}
       ${f.hoy?`<div style="font-size:.8rem;color:#6a7382;margin-top:9px">Este depa ya registró ${f.hoy} visita${f.hoy>1?'s':''} hoy.</div>`:''}
     </div>
@@ -323,13 +326,21 @@ function pintarFicha(){
       ${esR?(r?`<div style="background:#EEF3FF;border-radius:12px;padding:12px 13px;margin-top:12px">
           <div style="font-size:.76rem;font-weight:800;color:var(--blue);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px">Rentero registrado</div>
           <div style="font-weight:800">${esc(r.nombre)}</div>
-          ${dato('📞',r.telefono,'tel')}${dato('✉️',r.email,'mail')}
           ${r.personas?dato('👥',r.personas+' persona'+(r.personas>1?'s':'')+' en el depa'):''}${r.chip?dato('🔖','Chip '+r.chip):''}
           ${r.hasta?`<div style="font-size:.78rem;color:#6a7382;margin-top:4px">Renta hasta el ${new Date(r.hasta+'T12:00').toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'})}</div>`:''}
         </div>`:`<div style="background:var(--silver);border-radius:12px;padding:12px 13px;margin-top:12px;font-size:.86rem;color:#6a7382">No hay rentero registrado en este depa. Anota sus datos abajo.</div>`):''}
       <div class="campo"><label>Nombre de quien entra</label>
         <input id="fNombre" placeholder="Nombre y apellido" autocomplete="off" autocapitalize="words">
         ${sugerido?`<button class="usar" id="fUsar">Es <b>${esc(sugerido)}</b> → usar este nombre</button>`:''}
+      </div>
+      <div class="campo"><label>${esR?'Celular del rentero':'Celular registrado'}</label>
+        <div class="con-btn"><input id="fTel" type="tel" inputmode="tel" placeholder="10 dígitos" value="${esc(telSug)}" data-orig="${esc(telSug)}" autocomplete="off">
+          <a class="llamar ${telSug?'':'hidden'}" id="fLlamar" href="tel:${esc(telSug.replace(/[^\d+]/g,''))}" aria-label="Llamar">📞</a></div>
+        <div class="cambio hidden" data-cambio="fTel">✎ Se ${telSug?'actualizará':'guardará'} en el registro ${esR?'del rentero':'del depa'}</div>
+      </div>
+      <div class="campo"><label>${esR?'Correo del rentero':'Correo registrado'}</label>
+        <input id="fMail" type="email" inputmode="email" placeholder="correo@ejemplo.com" value="${esc(mailSug)}" data-orig="${esc(mailSug)}" autocomplete="off" autocapitalize="off">
+        <div class="cambio hidden" data-cambio="fMail">✎ Se ${mailSug?'actualizará':'guardará'} en el registro ${esR?'del rentero':'del depa'}</div>
       </div>
       <div class="campo"><label>¿Cuántas personas son? <span style="font-weight:500;color:#94a0b0">(contándolo a él/ella)</span></label>
         <div class="cnt" style="margin:6px 0 0"><button id="fMenos" aria-label="Menos">−</button><div class="n" id="fPers">${V.personas}</div><button id="fMas" aria-label="Más">+</button></div>
@@ -344,6 +355,11 @@ function pintarFicha(){
   $('vFicha').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ if(V.tipo!==b.dataset.t){ const primera=!V.tipo; guardarBorrador(); V.tipo=b.dataset.t; pintarFicha(); restaurarBorrador(); if(primera) $('fNombre').scrollIntoView({behavior:'smooth',block:'center'}); } });
   if(!V.tipo) return;
   if($('fUsar')) $('fUsar').onclick=()=>{ $('fNombre').value=sugerido; $('fUsar').remove(); };
+  ['fTel','fMail'].forEach(id=>$(id).addEventListener('input',()=>{
+    const el=$(id), cambio=el.value.trim()!==el.dataset.orig&&el.value.trim()!=='';
+    document.querySelector(`[data-cambio="${id}"]`).classList.toggle('hidden',!cambio);
+    if(id==='fTel'){ const d=el.value.replace(/[^\d+]/g,''); $('fLlamar').classList.toggle('hidden',d.length<10); $('fLlamar').href='tel:'+d; }
+  }));
   $('fMas').onclick=()=>{ if(V.personas<30){V.personas++;$('fPers').textContent=V.personas;} };
   $('fMenos').onclick=()=>{ if(V.personas>1){V.personas--;$('fPers').textContent=V.personas;} };
   $('fGuardar').onclick=guardarVisita;
@@ -353,11 +369,15 @@ function guardarBorrador(){ BORR={nota:$('fNota')?.value||''}; }
 function restaurarBorrador(){ if($('fNota')) $('fNota').value=BORR.nota||''; }
 async function guardarVisita(){
   const nombre=$('fNombre').value.trim(), b=$('fGuardar');
+  const tel=$('fTel').value.trim(), mail=$('fMail').value.trim();
+  if(tel && tel.replace(/\D/g,'').length<10){ $('fTel').focus(); toast('El celular debe tener 10 dígitos.','err'); return; }
+  if(mail && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(mail)){ $('fMail').focus(); toast('Revisa el correo.','err'); return; }
   if(nombre.length<3){ $('fNombre').focus(); $('fNombre').style.borderColor='var(--warn)'; toast('Escribe el nombre de quien entra.','err'); return; }
   b.disabled=true; b.innerHTML='<span class="spin"></span>';
   try{
-    const d=await rpc('vig_registrar_visita',{...CRED,p_id_residente:V.id,p_tipo:V.tipo,p_nombre:nombre,p_personas:V.personas,p_chip:$('fChip').value.trim(),p_notas:$('fNota').value.trim()});
-    if(d&&d.ok){ toast(`✓ Entrada registrada · ${d.ident} · ${V.personas} pers.`,'ok'); irInicio(); cargarTablero(); return; }
+    const d=await rpc('vig_registrar_visita',{...CRED,p_id_residente:V.id,p_tipo:V.tipo,p_nombre:nombre,p_personas:V.personas,p_chip:$('fChip').value.trim(),p_notas:$('fNota').value.trim(),p_email:mail,p_telefono:tel});
+    if(d&&d.ok){ const act=(d.actualizado||[]).filter(x=>x!=='chip');
+      toast(`✓ Entrada registrada · ${d.ident} · ${V.personas} pers.`+(act.includes('rentero nuevo')?' · rentero guardado':act.length?' · datos actualizados':''),'ok'); irInicio(); cargarTablero(); return; }
     toast((d&&d.error)||'No se pudo registrar.','err');
   }catch(e){ toast('Sin conexión. Intenta de nuevo.','err'); }
   b.disabled=false; b.textContent='Registrar entrada';
