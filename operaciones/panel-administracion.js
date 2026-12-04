@@ -19,7 +19,10 @@ const VISTAS_M60 = [
   {k:'descuentos-m60',t:'Descuentos opcionales',i:'🏷️'},
   {k:'convenios-m60',t:'Convenios',i:'🤝'},
   {k:'incidencias-locales',t:'Incidencias',i:'🔧'},
-  {k:'gastos-locales',t:'Gastos',i:'🧾'}
+  {k:'gastos',t:'Gastos e IVA',i:'🧾'},
+  {k:'analisis',t:'Análisis de cobranza',i:'🔎'},
+  {k:'historico',t:'Histórico por edificio',i:'🗓️'},
+  {k:'llamadas',t:'Llamadas de atención',i:'⚠️'}
 ];
 const ESTADOS_INCIDENCIA = {pendiente:'Pendiente',en_proceso:'En proceso',resuelta:'Resuelta'};
 const filtroM60={anio:2026,mes:Number(new Date().toLocaleDateString('en-US',{timeZone:'America/Cancun',month:'numeric'})),edificio:'',busqueda:'',estado:'todos'};
@@ -129,7 +132,7 @@ async function vResumenLocal() {
       <button class="btn gh" data-local-nav="descuentos-m60">Configurar descuentos</button>
       <button class="btn gh" data-local-nav="convenios-m60">Ver convenios</button>
       <button class="btn gh" data-local-nav="incidencias-locales">Ver incidencias</button>
-      <button class="btn gh" data-local-nav="gastos-locales">Ver gastos</button>
+      <button class="btn gh" data-local-nav="gastos">Ver gastos e IVA</button>
     </div></div>`;
   $('vista').querySelectorAll('[data-local-nav]').forEach(b=>b.onclick=()=>ir(b.dataset.localNav));
 }

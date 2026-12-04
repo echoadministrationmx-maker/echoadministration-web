@@ -47,7 +47,7 @@ async function vRegistrarPagoM60() {
       <div><label for="pagoM60Unidad">Unidad</label><select id="pagoM60Unidad" required disabled><option value="">Primero selecciona edificio</option></select></div>
       <div><label for="pagoM60Mes">Mes que se paga</label><input id="pagoM60Mes" type="month" min="2026-10" value="${hoy.slice(0,7)}" required></div>
       <div><label for="pagoM60Fecha">Fecha real del pago</label><input id="pagoM60Fecha" type="date" min="2026-10-01" max="${hoy}" value="${hoy}" required></div>
-      <div><label for="pagoM60Destino">Se pagó a</label><select id="pagoM60Destino"><option>Nueva administración</option><option>CADU</option></select></div>
+      <div><label for="pagoM60Destino">Se pagó a</label><select id="pagoM60Destino"><option value="Nueva administración">Echo · nueva administración</option><option value="CADU">CADU</option></select></div>
       <div><label for="pagoM60Forma">Forma de pago</label><select id="pagoM60Forma"><option>Transferencia</option><option>Depósito</option><option>Efectivo</option><option>Tarjeta</option><option>Otro</option></select></div>
       <div><label for="pagoM60Referencia">Referencia (opcional)</label><input id="pagoM60Referencia" maxlength="120" placeholder="Folio o referencia bancaria"></div>
       <div class="acts"><button class="btn" id="guardarPagoM60">Guardar pago de $500</button></div>
@@ -141,7 +141,7 @@ async function vHistorialM60() {
     sheet(`<h3>Editar destinatario</h3><p class="sub">${esc(r.edificio)}-${esc(r.unidad)} · ${esc(MES[Number(r.periodo.slice(5,7))])} ${esc(r.periodo.slice(0,4))} · ${money(r.monto)}</p>
       <form id="formDestinoM60"><label for="nuevoDestinoM60">¿A quién se pagó esta mensualidad?</label>
       <select id="nuevoDestinoM60"><option value="CADU" ${r.destino==='CADU'?'selected':''}>CADU</option>
-        <option value="Nueva administración" ${r.destino==='Nueva administración'?'selected':''}>Nueva administración</option>
+        <option value="Nueva administración" ${r.destino==='Nueva administración'?'selected':''}>Echo · nueva administración</option>
         <option value="otro" ${!conocido?'selected':''}>Otro</option></select>
       <input id="otroDestinoM60" maxlength="80" placeholder="Escribe el destinatario" value="${!conocido?esc(r.destino):''}" ${conocido?'hidden':''}>
       <p id="errorDestinoM60" role="status" class="sub"></p><div class="acts"><button class="btn">Guardar</button>
