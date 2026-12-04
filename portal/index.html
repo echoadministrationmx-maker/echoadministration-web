@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Portal de Residentes — Echo Administración</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/portal/avances.css?v=20261203">
 <style>
 :root{--blue:#1847CC;--blue-light:#EBF0FD;--green:#059669;--green-light:#ECFDF5;--ink:#0F1923;--body:#374151;--muted:#6B7280;--border:#E5E7EB;--bg:#F9FAFB;--white:#fff;--coral:#DC2626;--coral-light:#FEF2F2;--yellow:#D97706;--yellow-light:#FFFBEB}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -225,6 +226,10 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(-
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
         Comunidad
       </button>
+      <button class="nav-item" id="nav-avances" onclick="go('avances',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+        Jardinería y avances
+      </button>
       <button class="nav-item" onclick="go('mirenta',this)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
         Mi renta
@@ -283,6 +288,7 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(-
         <div id="dash-loading" class="loading">⏳ Cargando tu información...</div>
         <div id="dash-content" class="hidden">
           <div id="dash-aviso-llamadas"></div>
+          <div id="avances-teaser" aria-live="polite"></div>
           <div class="card" data-fondo-reserva style="border:1.5px solid var(--border);margin-bottom:16px" aria-live="polite">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
     <div><div class="card-title" style="margin:0">Fondo de reserva</div><div style="font-size:12px;color:var(--muted);margin-top:4px">Cuota única · independiente del mantenimiento</div></div>
@@ -695,6 +701,11 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(-
           <div style="font-size:13px;color:var(--muted);margin-top:3px">Beneficios y descuentos exclusivos por ser parte de Manzana 80.</div>
         </div>
         <div id="convenios-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:18px"></div>
+      </div>
+
+      <!-- AVANCES (evidencias de jardinería y servicios) -->
+      <div class="page" id="page-avances">
+        <div id="avances-raiz" style="max-width:860px;margin:0 auto"></div>
       </div>
 
       <!-- INCIDENCIAS -->
@@ -1115,6 +1126,7 @@ async function refrescarPortal() {
       if (typeof renderAvisoLlamadas === 'function') renderAvisoLlamadas();
     }
     await cargarConvenios();
+    if (window.EchoAvances) { EchoAvances.teaser(); if (document.getElementById('page-avances').classList.contains('active')) EchoAvances.cargar(); }
     await cargarMisDatos();
     await cargarAviso();
     await cargarMisRentas();
@@ -1651,6 +1663,7 @@ async function doLogin() {
     cargarAlberca();
     cargarSolicitudesCn();
     cargarMiRenta();
+    if (window.EchoAvances) EchoAvances.teaser();
 
   } catch(e) {
     err.style.display = 'block';
@@ -1957,15 +1970,17 @@ function go(id, el) {
   document.getElementById('page-' + id).classList.add('active');
   if (el) el.classList.add('active');
   document.getElementById('portal').classList.remove('menu-abierto');
-  const t = { dashboard:'Resumen', cuenta:'Estado de cuenta', pago:'Pagar ahora', docs:'Documentos', comunidad:'Contactos de emergencia', comunidad2:'Comunidad', convenios:'Convenios', mirenta:'Mi renta', misdatos:'Mis datos', misrentas:'Mis rentas', inquilinos:'Mis inquilinos', alberca:'Apartar alberca', incidencias:'Incidencias' };
+  const t = { dashboard:'Resumen', cuenta:'Estado de cuenta', pago:'Pagar ahora', docs:'Documentos', comunidad:'Contactos de emergencia', comunidad2:'Comunidad', convenios:'Convenios', mirenta:'Mi renta', misdatos:'Mis datos', misrentas:'Mis rentas', inquilinos:'Mis inquilinos', alberca:'Apartar alberca', incidencias:'Incidencias', avances:'Jardinería y avances' };
   document.getElementById('topbar-title').textContent = t[id] || id;
   if((id==='dashboard'||id==='cuenta')&&sesionUser&&sesionPass)cargarEstadoCuenta();
+  if(id==='avances'&&sesionUser&&sesionPass&&window.EchoAvances)EchoAvances.abrir();
 }
 
 function doLogout() {
   pintarFondoReserva(undefined,'Inicia sesión para consultar tu aportación.');
   residente = null; pagos = []; incidencias = []; llamadas = []; eventos = []; encuestas = []; sesionUser = ''; sesionPass = ''; fotoBase64 = null;
   mpAccessToken = null; mpAuthPromise = null; pagoEnProceso = false;
+  if (window.EchoAvances) EchoAvances.reiniciar();
   document.getElementById('portal').classList.add('hidden');
   document.getElementById('login-screen').classList.remove('hidden');
   document.getElementById('input-user').value = '';
@@ -2089,5 +2104,6 @@ function doPago() {
 }
 
 </script>
+<script src="/portal/avances.js?v=20261203"></script>
 </body>
 </html>

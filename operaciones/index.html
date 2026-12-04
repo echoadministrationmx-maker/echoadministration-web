@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/operaciones/evidencias.css?v=20261203">
 <style>
 :root{
   --blue:#1847CC;--ink:#0C1320;--accent:#7BA8FF;--silver:#F2F4F8;--mid:#E0E6F5;
@@ -397,6 +398,7 @@ async function render(){
     else if(V==='convenios')  await vConvenios();
     else if(V==='alberca')    await vAlberca();
     else if(V==='descuentos') await vDescuentos();
+    else if(V==='evidencias') await vEvidencias();
     pintarBadges();
   }catch(e){
     if(condominio!==condominioActivo||vista!==V)return;
@@ -2040,7 +2042,7 @@ $('btnRef').onclick=async()=>{
   b.disabled=false; b.textContent='↻';
 };
 </script>
-<script src="/operaciones/condominios.js?v=20261128-cadu-corregido-m60"></script>
+<script src="/operaciones/condominios.js?v=20261203-evidencias"></script>
 <script src="/operaciones/panel-administracion.js?v=20261128-cadu-descuentos-m60"></script>
 <script src="/operaciones/rentas-convenios.js"></script>
 <script src="/formularios/inmuebles-datos.js"></script>
@@ -2048,6 +2050,7 @@ $('btnRef').onclick=async()=>{
 <script src="/operaciones/leads.js"></script>
 <script src="/operaciones/regularizacion-inline.js"></script>
 <script src="/operaciones/fondo-reserva.js?v=20261112-recibo"></script>
+<script src="/operaciones/evidencias.js?v=20261203"></script>
 <script>window.addEventListener("hashchange",()=>{const k=location.hash.slice(1);if(C.p_user&&(k==='regularizacion'&&condominioActivo.codigo==='M80'||menuCondominio().some(x=>x.k===k))&&V!==k)ir(k);});</script>
 </body>
 </html>

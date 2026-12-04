@@ -1,6 +1,8 @@
 'use strict';
 
 const MENU_CONDOMINIO = [
+  {g:'Servicios en campo'},
+  {k:'evidencias',t:'Jardinería y evidencias',i:'🌿'},
   {g:'Padrón y archivos'},
   {k:'propietarios',t:'Propietarios',i:'🏠'},
   {k:'archivos',t:'Archivos y Excel',i:'📂'}
