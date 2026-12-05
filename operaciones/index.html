@@ -254,7 +254,7 @@ async function rpc(fn,args){
   // Funciones que validan el acceso por manzana en la base y sirven para cualquier condominio.
   const POR_MANZANA=['pg_analisis_m60','pg_historico_m60','pg_llamadas_cond','pg_crear_llamada_cond','pg_llamada_flujo_cond',
     'pg_unidades_cond','pg_gastos_v2','pg_crear_gasto_v2','pg_borrar_gasto_v2','pg_marcar_facturado_v2','pg_pagos_destino',
-    'pg_cobranza_m60','pg_reporte_cobranza_m60','pg_directorio_m60','pg_listar_unidades_m60','pg_pendientes_unidad_m60','pg_marcar_pagos_m60'];
+    'pg_cobranza_m60','pg_reporte_cobranza_m60','pg_directorio_m60','pg_listar_unidades_m60','pg_pendientes_unidad_m60','pg_marcar_pagos_m60','pg_marcar_pagos_m60b'];
   const legacy=fn.startsWith('pg_')&&!fn.startsWith('pg_operaciones_')&&!POR_MANZANA.includes(fn);
   const condominio=condominioActivo;
   if(legacy&&condominio?.codigo!=='M80')throw new Error('Esta sección de Operaciones pertenece a Manzana 80.');
@@ -1006,7 +1006,12 @@ async function abrirUnidad(u){
           </label>`).join('')}
         </div>
       </div>`).join('')}
-    ${pend.length?`
+    ${m80?'':`<div class="card tight" style="background:var(--silver);margin-top:14px">
+      <label for="otroMes">¿Pagó otro mes? (2025, 2024… o adelantado 2027)</label>
+      <div style="display:flex;gap:8px;align-items:center"><input id="otroMes" type="month" min="2022-10" max="${(()=>{const x=new Date(_hoyMx.getFullYear(),_hoyMx.getMonth()+12,1);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0');})()}" style="max-width:190px">
+        <button type="button" class="btn gh sm" id="agregarMes">Agregar</button></div>
+      <div class="grid" id="otrosMeses" style="grid-template-columns:repeat(auto-fill,minmax(148px,1fr));margin-top:8px"></div></div>`}
+    ${(pend.length||!m80)?`
     <div style="position:sticky;bottom:-20px;background:#fff;padding:14px 0 0;margin-top:16px;border-top:1px solid var(--mid)">
       <div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:10px"><span>Seleccionado</span><span class="num" id="selT">$0</span></div>
       <label for="pagDestino">¿A quién se pagó?</label>
@@ -1032,6 +1037,17 @@ async function abrirUnidad(u){
   box.querySelectorAll('input[type=checkbox]').forEach(c=>c.onchange=recalc);
   const mb=$('marcar'); if(mb)mb.onclick=()=>marcarPagos(u,d);
   box.querySelectorAll('#pagDestino button').forEach(b=>b.onclick=()=>box.querySelectorAll('#pagDestino button').forEach(x=>x.classList.toggle('on',x===b)));
+  const am=$('agregarMes');
+  if(am)am.onclick=()=>{
+    const v=$('otroMes').value; if(!/^\d{4}-\d{2}$/.test(v)){toast('Elige el mes y el año','err');return;}
+    const [y,mm]=v.split('-').map(Number),id=y*100+mm,cuota=Number(pend[0]?.monto||500);
+    const ya=box.querySelector(`input[type=checkbox][value="${id}"]`);
+    if(ya){ya.checked=true;recalc();toast(MES[mm]+' '+y+' ya estaba en la lista: quedó marcado','good');return;}
+    const l=document.createElement('label');
+    l.style.cssText='display:flex;align-items:center;gap:8px;border:1px solid var(--blue);border-radius:10px;padding:10px 11px;font-size:.85rem;cursor:pointer;background:#fff';
+    l.innerHTML=`<input type="checkbox" checked value="${id}" data-m="${cuota}" data-c="Cuota ${MES[mm]} ${y}" style="width:18px;height:18px;accent-color:var(--blue);flex:none"><span style="flex:1">${MES[mm]} <span style="color:var(--faint)">${y}</span></span><b class="mono">${money(cuota)}</b>`;
+    l.querySelector('input').onchange=recalc;$('otrosMeses').appendChild(l);recalc();
+  };
   function recalc(){
     const s=[...box.querySelectorAll('input[type=checkbox]:checked')];
     $('selT').textContent=money(s.reduce((a,c)=>a+Number(c.dataset.m),0));
@@ -1049,10 +1065,10 @@ async function marcarPagos(u,d){
   try{
     const destino=box.querySelector('#pagDestino button.on')?.dataset.d||'Nueva administración';
     if(!esM80()){
-      const r=await rpc('pg_marcar_pagos_m60',{...C,p_condominio:condominioActivo.id,p_unidad:u.id_residente,p_periodos:ids,p_destino:destino,
+      const r=await rpc('pg_marcar_pagos_m60b',{...C,p_condominio:condominioActivo.id,p_unidad:u.id_residente,p_periodos:ids,p_destino:destino,
         p_forma:$('pagForma').value,p_fecha_pago:$('pagFecha').value||null,p_referencia:$('pagRef').value.trim()||null});
       if(!r?.ok){toast(r?.error||'No se pudo aplicar.','err');b.disabled=false;b.textContent='Marcar como pagados';return;}
-      toast(r.marcados+' mes(es) marcados · pagado a '+(destino==='CADU'?'CADU':'Echo'),'good');
+      toast(r.marcados+' mes(es) marcados · pagado a '+(destino==='CADU'?'CADU':'Echo')+((r.ya_pagados||[]).length?' · ya estaban pagados: '+r.ya_pagados.join(', '):''),(r.ya_pagados||[]).length?'':'good');
       D.units=null;D.cob=null;D.an=null;D.hi=null;
       const f=r.folios||[];
       $('reciboZone').innerHTML=`<div class="card" style="background:#EEF3FF;border-color:var(--accent);margin-top:14px"><h3>Pago registrado · ${money(total)}</h3>

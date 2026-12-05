@@ -7,3 +7,4 @@
 --   public.pg_pendientes_unidad_m60(user,pass,condominio,unidad) -- meses pendientes (id_pago = AAAAMM)
 --   public.pg_marcar_pagos_m60(user,pass,condominio,unidad,periodos int[],destino,forma,fecha_pago,referencia)
 --       inserta mensualidades (cuota del condominio) y genera folio en operaciones_recibos_m60 cuando el destino es Echo.
+-- 2026-12-04 noche: public.pg_marcar_pagos_m60b — como pg_marcar_pagos_m60 pero acepta meses de oct-2022 a 12 meses adelante (pagos 2025, 2027 adelantados) y avisa cuáles ya estaban pagados.
