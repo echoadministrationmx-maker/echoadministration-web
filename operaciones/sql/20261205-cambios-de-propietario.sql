@@ -1,0 +1,8 @@
+-- Cambios de propietario con evidencia (aplicado 2026-12-05). Objetos nuevos:
+--   tabla echo_privado.cambios_titular (antes/después, motivo, fecha, documento, notas, quién capturó)
+--   public.pg_titulares2(user,pass,condominio): padrón (M60 propietarios / M80 residentes) + historial
+--   public.pg_cambiar_titular2(user,pass,condominio,cambio jsonb): actualiza nombre/contacto, guarda evidencia
+--     (operaciones_archivos_originales, categoria 'cambio_titular', sin edificio para que no la vean representantes),
+--     opcionalmente restablece la contraseña del portal; venta/traspaso/herencia exigen documento.
+--   public.pg_titular_documento(user,pass,condominio,id): descarga la evidencia.
+-- Nota: pg_titulares y pg_cambiar_titular (sin "2") quedaron con un error y no se usan.
