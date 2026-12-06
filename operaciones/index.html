@@ -254,7 +254,7 @@ async function rpc(fn,args){
   // Funciones que validan el acceso por manzana en la base y sirven para cualquier condominio.
   const POR_MANZANA=['pg_analisis_m60','pg_historico_m60','pg_llamadas_cond','pg_crear_llamada_cond','pg_llamada_flujo_cond',
     'pg_unidades_cond','pg_gastos_v2','pg_crear_gasto_v2','pg_borrar_gasto_v2','pg_marcar_facturado_v2','pg_pagos_destino',
-    'pg_cobranza_m60','pg_reporte_cobranza_m60','pg_directorio_m60','pg_listar_unidades_m60','pg_pendientes_unidad_m60','pg_marcar_pagos_m60','pg_marcar_pagos_m60b','pg_titulares2','pg_cambiar_titular2','pg_titular_documento'];
+    'pg_cobranza_m60','pg_reporte_cobranza_m60','pg_directorio_m60','pg_listar_unidades_m60','pg_pendientes_unidad_m60','pg_marcar_pagos_m60','pg_marcar_pagos_m60b','pg_titulares2','pg_cambiar_titular2','pg_titular_documento','pg_titular_adjuntar'];
   const legacy=fn.startsWith('pg_')&&!fn.startsWith('pg_operaciones_')&&!POR_MANZANA.includes(fn);
   const condominio=condominioActivo;
   if(legacy&&condominio?.codigo!=='M80')throw new Error('Esta sección de Operaciones pertenece a Manzana 80.');
@@ -2186,7 +2186,7 @@ $('btnRef').onclick=async()=>{
 <script src="/operaciones/fondo-reserva.js?v=20261112-recibo"></script>
 <script src="/operaciones/evidencias.js?v=20261203c"></script>
 <script src="/operaciones/representantes.js?v=20261204e"></script>
-<script src="/operaciones/titulares.js?v=20261205"></script>
+<script src="/operaciones/titulares.js?v=20261205b"></script>
 <script>window.addEventListener("hashchange",()=>{const k=location.hash.slice(1);if(C.p_user&&(k==='regularizacion'&&condominioActivo.codigo==='M80'||menuCondominio().some(x=>x.k===k))&&V!==k)ir(k);});</script>
 </body>
 </html>

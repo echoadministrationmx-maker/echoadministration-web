@@ -45,13 +45,29 @@ function pintarTitulares() {
           <td><b>${esc(x.ident)}</b></td>
           <td><span style="color:var(--muted);text-decoration:line-through">${esc(x.nombre_anterior || 'Sin titular')}</span><br><b>${esc(x.nombre_nuevo)}</b>${x.notas ? `<div class="sub">${esc(x.notas)}</div>` : ''}${x.clave_restablecida ? '<div class="sub">Contraseña del portal restablecida</div>' : ''}</td>
           <td><span class="pill ${(MOTIVOS_TIT[x.motivo] || [])[1] || 'p-gray'}">${esc((MOTIVOS_TIT[x.motivo] || [x.motivo])[0])}</span></td>
-          <td>${x.documento_id ? `<button class="btn gh sm" data-doc="${Number(x.id)}">📎 Ver</button>` : '<span class="sub">—</span>'}</td>
+          <td>${x.documento_id ? `<button class="btn gh sm" data-doc="${Number(x.id)}">📎 Ver</button>` : `<button class="btn sm" data-adj="${Number(x.id)}">Adjuntar</button><div class="sub" style="color:var(--warn)">Falta evidencia</div>`}</td>
           <td>${esc(x.registrado_por)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Aún no hay cambios registrados.</div>'}
     </div>`;
   const inp = $('titQ');
   inp.oninput = () => { TIT.q = inp.value; clearTimeout(pintarTitulares.t); pintarTitulares.t = setTimeout(() => { pintarTitulares(); const i = $('titQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 200); };
   $('vista').querySelectorAll('[data-tit]').forEach(b => b.onclick = () => abrirCambioTitular(d.unidades.find(u => Number(u.ref) === Number(b.dataset.tit))));
   $('vista').querySelectorAll('[data-doc]').forEach(b => b.onclick = () => descargarEvidenciaTitular(b));
+  $('vista').querySelectorAll('[data-adj]').forEach(b => b.onclick = () => adjuntarEvidenciaTitular(b));
+}
+function adjuntarEvidenciaTitular(b) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*,application/pdf';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    if (f.size > 10485760) { toast('El archivo pesa más de 10 MB', 'err'); return; }
+    b.disabled = true; b.textContent = 'Subiendo…';
+    try {
+      const doc = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(new Error('No se pudo leer el archivo')); r.readAsDataURL(f); });
+      const r = await rpc('pg_titular_adjuntar', { ...C, p_condominio: condominioActivo.id, p_id: Number(b.dataset.adj), p_documento: doc, p_nombre: f.name, p_tipo: f.type });
+      if (!r || !r.ok) throw new Error(r?.error || 'No se pudo adjuntar.');
+      toast('Evidencia adjuntada', 'good'); render();
+    } catch (e) { toast(e.message, 'err'); b.disabled = false; b.textContent = 'Adjuntar'; }
+  };
+  inp.click();
 }
 function abrirCambioTitular(u) {
   if (!u) return;

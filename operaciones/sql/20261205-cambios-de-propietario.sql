@@ -6,3 +6,4 @@
 --     opcionalmente restablece la contraseña del portal; venta/traspaso/herencia exigen documento.
 --   public.pg_titular_documento(user,pass,condominio,id): descarga la evidencia.
 -- Nota: pg_titulares y pg_cambiar_titular (sin "2") quedaron con un error y no se usan.
+-- pg_titular_adjuntar: adjunta evidencia a un cambio que no la tiene. Primer cambio real: M80 P1-202 (06/07/2026).
