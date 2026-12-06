@@ -51,13 +51,14 @@ dialog::backdrop{background:rgba(10,22,51,.55);backdrop-filter:blur(4px)}
 .dlg .acts{display:flex;gap:10px;flex-wrap:wrap}
 @media (max-width:980px){.grid{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr}}
 @media (max-width:600px){.grid{grid-template-columns:1fr}.alt{padding:30px}.search{flex-direction:column}.dlg{padding:24px}}
+.living-card{display:flex;flex-direction:column;min-width:0;gap:8px}.living-card .item{width:100%;flex:1}.favorito{align-self:flex-end}.living-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:0 0 22px}.living-filters label{display:flex;flex-direction:column;gap:5px;font-size:14px}.living-filters input:not([type=checkbox]),.living-filters select{padding:10px;border:1px solid var(--line);border-radius:10px;max-width:100%;background:white;color:var(--ink)}.living-filters input[type=number]{width:130px}.living-filters .check{flex-direction:row;align-items:center;padding:10px 0}.living-note{font-size:13px;color:var(--muted);margin-bottom:15px}
 </style>
 </head>
 <body>
 
 <header class="top">
   <div class="wrap top-in">
-    <a href="/" class="logo"><span class="logo-mark"></span>Echo <small>Departamentos</small></a>
+    <a href="/" class="logo"><span class="logo-mark"></span>Echo <small>Living</small></a>
     <div class="top-r">
       <a href="/administradores" class="top-link">¿Eres administrador?</a>
       <a href="/publicar-departamento" class="btn btn-primary">Publicar el mío</a>
@@ -89,7 +90,13 @@ dialog::backdrop{background:rgba(10,22,51,.55);backdrop-filter:blur(4px)}
       </div>
       <div class="count" id="estado" role="status"></div>
     </div>
-    <div class="grid" id="resultados" aria-live="polite"></div>
+    <div class="living-filters" aria-label="Filtros adicionales">
+<label>Tipo de precio<select id="periodo-precio"><option value="mes">Renta mensual</option><option value="noche">Renta por noche</option><option value="semana">Renta semanal</option><option value="venta">Venta</option></select></label>
+<label>Precio mínimo (MXN)<input id="precio-min" type="number" min="0" step="1" placeholder="Sin mínimo"></label>
+<label>Precio máximo (MXN)<input id="precio-max" type="number" min="0" step="1" placeholder="Sin máximo"></label>
+<label class="check"><input type="checkbox" id="solo-favoritos"> Solo favoritos</label>
+</div><p id="favoritos-aviso" class="living-note" role="status">Favoritos guardados en este navegador. Los filtros de precio se aplican al periodo seleccionado y a las publicaciones cargadas.</p>
+<div class="grid" id="resultados" aria-live="polite"></div>
     <div class="pager">
       <button id="anterior" class="btn btn-ghost" type="button" hidden>← Anterior</button>
       <button id="siguiente" class="btn btn-ghost" type="button" hidden>Siguiente →</button>
@@ -119,6 +126,7 @@ dialog::backdrop{background:rgba(10,22,51,.55);backdrop-filter:blur(4px)}
   </div>
 </section>
 
+<section style="padding-top:0"><div class="wrap split"><div class="alt"><div class="eyebrow">ECHO Living</div><h3>¿Necesitas administración de tu propiedad?</h3><p>Solicita información sobre administración, rentas y mantenimiento.</p><a class="btn btn-primary" href="mailto:echoadministrationmx@gmail.com?subject=Solicitud%20de%20administraci%C3%B3n%20de%20propiedad">Solicitar información por correo</a></div><div class="alt"><div class="eyebrow">Property Intelligence</div><h3>Investiga antes de invertir</h3><p>Solicita información sobre reportes inmobiliarios y valoración. Servicio en preparación, sujeto a disponibilidad de datos.</p><a class="btn btn-ghost" href="mailto:echoadministrationmx@gmail.com?subject=Solicitud%20de%20reporte%20inmobiliario">Consultar disponibilidad por correo</a></div></div></section>
 <footer class="foot">
   <div class="wrap">
     <span>© 2026 Echo Administración · Tulum · Tampico · CDMX · Mazatlán</span>
