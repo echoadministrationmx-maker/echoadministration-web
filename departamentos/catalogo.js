@@ -19,6 +19,23 @@ let consulta = 0;
 let detalleConsulta = 0;
 let todas = [];
 let cacheClave = null;
+let favoritos = new Set();
+try { const saved = JSON.parse(localStorage.getItem('echo_living_favorites_v1') || '[]'); if (Array.isArray(saved)) favoritos = new Set(saved.filter(Number.isSafeInteger)); } catch {}
+function guardarFavorito(id) {
+  if (favoritos.has(id)) favoritos.delete(id); else favoritos.add(id);
+  try { localStorage.setItem('echo_living_favorites_v1', JSON.stringify([...favoritos])); } catch { porId('favoritos-aviso').textContent = 'No se pudo guardar en este navegador; los favoritos solo durarán esta sesión.'; }
+  pintar();
+}
+function cumpleExtras(p) {
+  const d = p.datos;
+  if (porId('solo-favoritos').checked && !favoritos.has(Number(p.id))) return false;
+  const min = porId('precio-min').value, max = porId('precio-max').value;
+  const periodo = porId('periodo-precio').value;
+  if ((min !== '' || max !== '') && (d.operacion === 'venta' ? periodo !== 'venta' : d.periodo !== periodo)) return false;
+  if (min !== '' && !(Number(d.precio) >= Number(min))) return false;
+  if (max !== '' && !(Number(d.precio) <= Number(max))) return false;
+  return true;
+}
 
 const esc = inmuebleEsc;
 
@@ -61,7 +78,7 @@ async function descargar(operacion, busqueda) {
 function tarjeta(p) {
   const d = p.datos;
   const extra = caracteristicas(d).join(' · ');
-  return `<button class="item" type="button" data-inmueble="${p.id}" aria-label="Ver ${esc(d.titulo)}">
+  return `<article class="living-card"><button class="item" type="button" data-inmueble="${p.id}" aria-label="Ver ${esc(d.titulo)}">
     <div class="ph">
       ${p.foto ? `<img alt="" loading="lazy" src="data:image/jpeg;base64,${esc(p.foto)}">`
                : `<div class="none"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 10l9-7 9 7v10a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg></div>`}
@@ -73,17 +90,17 @@ function tarjeta(p) {
       ${extra ? `<div class="meta">${esc(extra)}</div>` : ''}
       <div class="price">${precio(d)}</div>
     </div>
-  </button>`;
+  </button><button type="button" class="btn btn-ghost favorito" data-favorito="${esc(p.id)}" aria-pressed="${favoritos.has(Number(p.id))}">${favoritos.has(Number(p.id)) ? "♥ Guardado" : "♡ Guardar favorito"}</button></article>`;
 }
 
 function pintar() {
-  const filtradas = todas.filter(cumpleFiltro);
+  const filtradas = todas.filter(p => cumpleFiltro(p) && cumpleExtras(p));
   const total = filtradas.length;
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
   pagina = Math.min(pagina, paginas - 1);
   const visibles = filtradas.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA);
 
-  porId('estado').textContent = total ? `${total} ${total === 1 ? 'departamento' : 'departamentos'}` : '';
+  porId('estado').textContent = total ? `${total} ${total === 1 ? 'departamento encontrado' : 'departamentos encontrados'} en los resultados cargados` : '';
   porId('resultados').innerHTML = visibles.length ? visibles.map(tarjeta).join('') : `
     <div class="empty">
       <h3>Por ahora no hay departamentos aquí</h3>
@@ -91,6 +108,7 @@ function pintar() {
       <a class="btn btn-primary" href="/publicar-departamento">Publicar el mío →</a>
     </div>`;
   porId('resultados').querySelectorAll('[data-inmueble]').forEach(b => b.onclick = () => verInmueble(Number(b.dataset.inmueble)));
+  porId('resultados').querySelectorAll('[data-favorito]').forEach(b => b.onclick = () => guardarFavorito(Number(b.dataset.favorito)));
   porId('anterior').hidden = pagina === 0;
   porId('siguiente').hidden = pagina >= paginas - 1;
 }
@@ -182,5 +200,6 @@ if (['corto', 'mediano', 'largo', 'venta'].includes(tipoInicial)) {
   document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', String(x.dataset.f === filtro)));
 }
 cargar();
+['solo-favoritos','precio-min','precio-max','periodo-precio'].forEach(id => porId(id).addEventListener('change', () => { pagina = 0; pintar(); }));
 const destacado = params.get('id');
 if (/^[0-9]{1,14}$/.test(destacado || '')) verInmueble(Number(destacado));
