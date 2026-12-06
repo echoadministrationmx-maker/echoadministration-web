@@ -3,7 +3,8 @@
 const rutaPanel = location.pathname.replace(/\/$/,'');
 const manzanaDeRuta = {
   '/operaciones/manzana-60':'M60',
-  '/operaciones/manzana-80':'M80'
+  '/operaciones/manzana-80':'M80',
+  '/operaciones/manzana-77':'M77'
 }[rutaPanel];
 const rutaGeneral = rutaPanel==='/operaciones/general';
 const VISTAS_M60 = [
@@ -51,13 +52,13 @@ function nombrePanel() {
 function inicioPanel() {
   if (rutaGeneral && !new URLSearchParams(location.search).has('condominio')) return 'portafolio';
   if (condominioActivo.codigo==='M80') return 'inicio';
-  return condominioActivo.codigo==='M60' ? 'inicio' : 'propietarios';
+  return ['M60','M77'].includes(condominioActivo.codigo) ? 'inicio' : 'propietarios';
 }
 
 function prepararAccesoPanel() {
   document.title = nombrePanel();
   $('loginTitulo').textContent = nombrePanel();
-  $('marcaFondo').classList.toggle('hide',rutaGeneral || manzanaDeRuta==='M60');
+  $('marcaFondo').classList.toggle('hide',rutaGeneral || manzanaDeRuta==='M60' || manzanaDeRuta==='M77');
   $('loginRutas').classList.toggle('hide',Boolean(manzanaDeRuta));
 }
 
@@ -93,7 +94,7 @@ async function vPortafolio() {
       const condominio = condominios.find(c=>c.id===Number(b.dataset.abrirCond));
       if (!condominio) return;
       $('condSelector').value = String(condominio.id);
-      cambiarCondominio(condominio.id,condominio.codigo==='M80'?'inicio':condominio.codigo==='M60'?'inicio':'propietarios');
+      cambiarCondominio(condominio.id,condominio.codigo==='M80'?'inicio':['M60','M77'].includes(condominio.codigo)?'inicio':'propietarios');
     };
   });
 }

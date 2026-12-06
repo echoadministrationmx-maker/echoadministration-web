@@ -1,0 +1,3 @@
+-- 2026-12-05: Manzana 77 activada (condominios.id=4, activo=true) para su panel de operaciones.
+-- public.pg_visitas_alberca(user,pass,condominio,desde,hasta): visitas registradas por las alberqueras
+--   (accesos_alberca) con resumen, por día, por hora, departamentos que más la usan y detalle (hasta 1000).

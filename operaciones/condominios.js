@@ -22,7 +22,7 @@ function menuCondominio() {
   const cabecera = puedeCrearCondominio && !manzanaDeRuta
     ? [{k:'portafolio',t:'Vista general',i:'▦'},{k:'leads',t:'Leads',i:'🎯'},{k:'negocios-convenios',t:'Solicitudes de convenios',i:'🤝'},{k:'publicaciones-inmuebles',t:'Publicaciones inmobiliarias',i:'🏠'}] : [];
   if (condominioActivo?.codigo==='M80') return [...cabecera,...MENU_CONDOMINIO,...MENU];
-  if (condominioActivo?.codigo==='M60') {
+  if (condominioActivo?.codigo==='M60' || condominioActivo?.codigo==='M77') {
     const equipo = puedeCrearCondominio ? [{k:'equipo-cond',t:'Accesos del equipo',i:'🔑'}] : [];
     return [...cabecera,...MENU_CONDOMINIO,...VISTAS_M60,...equipo];
   }
@@ -170,7 +170,7 @@ function cambiarCondominio(id,destinoSolicitado) {
   document.getElementById('btnNotif').classList.toggle('hide',siguiente.codigo!=='M80');
   cerrarSheet();
   pintarNav();
-  const porDefecto = siguiente.codigo==='M80'?'inicio':siguiente.codigo==='M60'?'inicio':'propietarios';
+  const porDefecto = siguiente.codigo==='M80'?'inicio':['M60','M77'].includes(siguiente.codigo)?'inicio':'propietarios';
   const destino = destinoSolicitado || (V!=='portafolio' && menuCondominio().some(m=>m.k===V) ? V : porDefecto);
   if (siguiente.codigo==='M80') {
     const config = cargarCorte().catch(()=>{});
