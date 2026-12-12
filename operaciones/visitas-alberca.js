@@ -54,7 +54,7 @@ function pintarPendienteM77(k) {
       <div style="font-size:2.2rem">🗂️</div><h2 style="margin-top:8px">${esc(t)} · Manzana 77</h2>
       <p class="sub" style="max-width:520px;margin:8px auto 0">${esc(desc)}</p>
       <div class="pill p-amb" style="margin-top:16px">Se activa cuando carguemos el padrón y los datos de la Manzana 77</div>
-      <p class="sub" style="margin-top:14px">Mientras tanto ya funcionan: Jardinería y evidencias, Visitas a la alberca, Resumen, Cobranza, Registrar pago, Llamadas de atención, Gastos, Cambios de propietario y Portal de representantes.</p>
+      <p class="sub" style="margin-top:14px">Mientras tanto ya funcionan: Jardinería y evidencias, Visitas a la alberca, Quién debe (alberca), Resumen, Cobranza, Registrar pago, Llamadas de atención, Gastos, Cambios de propietario y Portal de representantes.</p>
       <div class="acts" style="justify-content:center"><button class="btn gh" onclick="ir('visitas-alberca')">🏊 Ver visitas a la alberca</button><button class="btn gh" onclick="ir('evidencias')">🌿 Jardinería y evidencias</button></div>
     </div>`;
   pintarBadges();

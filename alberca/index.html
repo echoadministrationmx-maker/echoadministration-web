@@ -46,6 +46,7 @@
   .nm{font-weight:700;flex:1;min-width:140px;font-size:.95rem}
   .badge{font-size:.74rem;font-weight:800;padding:4px 10px;border-radius:999px;white-space:nowrap}
   .b-ok{background:var(--okbg);color:var(--ok)} .b-warn{background:var(--warnbg);color:var(--warn)} .b-amb{background:var(--amberbg);color:var(--amber)}
+.b-gris{background:#EEF1F5;color:#6a7382}
   .meta{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;margin-top:9px;font-size:.83rem}
   .meta b{color:#94a0b0;font-weight:600}
   .row{display:flex;align-items:center;gap:11px;padding:12px 0;border-bottom:1px solid var(--silver)}
@@ -232,7 +233,7 @@ async function entrar(){
     const d=await rpc('vig_sesion',{p_user:u,p_password:p});
     if(!d||!d.ok){m.textContent='Usuario o contraseña incorrectos.';b.disabled=false;b.textContent='Entrar';return;}
     if(d.codigo!==ESPERADO){m.textContent=`Este usuario es de ${d.manzana}. Usa el link de tu manzana.`;b.disabled=false;b.textContent='Entrar';return;}
-    SES=d; $('aDepa').classList.toggle('hidden',d.modo==='libre'); $('aHoy').classList.toggle('hidden',d.modo!=='libre');
+    SES=d; $('aDepa').classList.remove('hidden'); $('aHoy').classList.toggle('hidden',d.modo!=='libre');
     CRED={p_user:u,p_password:p};
     document.getElementById('quien').textContent=d.nombre;
     document.getElementById('login').classList.add('hidden');
@@ -323,17 +324,32 @@ function pintarSelLibre(){
     const ed=$('lEd').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,''), num=$('lNum').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
     if(!ed){ $('lEd').focus(); toast('Escribe la letra del edificio.','err'); return; }
     if(!num){ $('lNum').focus(); toast('Escribe el número de depto.','err'); return; }
-    V.depto=ed+'-'+num; pintarSelLibre();
-    $('vFicha').innerHTML='<div class="card empty"><span class="spin" style="border-color:#c9d3e6;border-top-color:var(--blue)"></span></div>';
-    try{
-      const d=await rpc('vig_unidad_libre',{...CRED,p_depto:V.depto});
-      if(!d||!d.ok) throw 0;
-      const r=d.residente||{}, t=d.rentero;
-      V.ficha={libre:true,ident:d.ident,propietario:r.nombre||null,email:r.email||null,telefono:r.telefono||null,chip:r.chip||null,
-        vencidos:0,rentando:!!t,renteros:t?[t]:[],hoy:d.hoy,conocido:!!(d.residente||d.rentero)};
-      pintarFicha();
-    }catch(e){ $('vFicha').innerHTML='<div class="card empty">Sin conexión. <button class="btn sm ghost" id="reL">Reintentar</button></div>'; $('reL').onclick=()=>{V.depto=null;pintarSelLibre();}; }
+    cargarLibre(ed+'-'+num);
   };
+}
+async function cargarLibre(ident){
+  V.depto=ident; pintarSelLibre();
+  $('vFicha').innerHTML='<div class="card empty"><span class="spin" style="border-color:#c9d3e6;border-top-color:var(--blue)"></span></div>';
+  try{
+    const d=await rpc('vig_unidad_libre',{...CRED,p_depto:ident});
+    if(!d||!d.ok) throw 0;
+    if(V.depto!==ident) return;
+    const r=d.residente||{}, t=d.rentero, e=d.estado||null;
+    V.ficha={libre:true,ident:d.ident,propietario:r.nombre||null,email:r.email||null,telefono:r.telefono||null,chip:r.chip||null,
+      vencidos:0,estado:e,rentando:!!t,renteros:t?[t]:[],hoy:d.hoy,conocido:!!(d.residente||d.rentero)};
+    pintarFicha();
+  }catch(e){ $('vFicha').innerHTML='<div class="card empty">Sin conexión. <button class="btn sm ghost" id="reL">Reintentar</button></div>'; $('reL').onclick=()=>cargarLibre(ident); }
+}
+// Estado marcado por la administración (opcional) en manzanas sin padrón.
+const leyendaLibre=e=>!e?['b-gris','Sin dato de pagos']:e.estado==='deudor'?['b-warn','Deudor'+(e.meses?` · ${e.meses} ${e.meses===1?'mes':'meses'}`:'')]:['b-ok','Al corriente'];
+function avisoEstado(e){
+  const [cls,txt]=leyendaLibre(e);
+  return `<div class="card">
+      <div style="display:flex;align-items:center;gap:9px"><b style="font-size:.8rem;color:#6a7382;text-transform:uppercase;letter-spacing:.04em">Pagos</b><span class="badge ${cls}" style="margin-left:auto">${txt}</span></div>
+      ${e&&e.estado==='deudor'?`<div style="background:var(--amberbg);color:var(--amber);border-radius:11px;padding:11px 12px;margin-top:10px;font-size:.84rem;font-weight:600">Recuérdale amablemente que tiene cuotas pendientes.${e.nota?`<div style="margin-top:6px;font-weight:500">📝 ${esc(e.nota)}</div>`:''}</div>`
+        :e&&e.nota?`<div style="font-size:.84rem;color:#6a7382;margin-top:8px">📝 ${esc(e.nota)}</div>`
+        :!e?`<div style="font-size:.8rem;color:#94a0b0;margin-top:6px">La administración no ha marcado este depa. Registra la visita normal.</div>`:''}
+    </div>`;
 }
 async function elegirDepto(id){
   V.id=id; V.ficha=null; V.tipo=null; V.personas=1;
@@ -365,7 +381,7 @@ function pintarFicha(){
       <div><b>${f.conocido?'Ya vino antes':'Primera visita de este depa'}</b>
         <div style="font-size:.84rem;color:#6a7382;margin-top:2px">${f.conocido?'Precargamos los datos de su última visita; revísalos.':'Llena sus datos; la próxima vez aparecerán solos.'}</div>
         ${f.hoy?`<div style="font-size:.8rem;color:#6a7382;margin-top:5px">Este depa ya registró ${f.hoy} visita${f.hoy>1?'s':''} hoy.</div>`:''}</div>
-    </div>`:'')+(f.libre?'':`
+    </div>${avisoEstado(f.estado)}`:'')+(f.libre?'':`
     <div class="card">
       <div style="display:flex;align-items:center;gap:9px;margin-bottom:6px"><b style="font-size:.8rem;color:#6a7382;text-transform:uppercase;letter-spacing:.04em">Propietario</b><span class="badge ${cls}" style="margin-left:auto">${txt}</span></div>
       <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px">${esc(f.propietario||'Sin nombre registrado')}</div>
@@ -440,7 +456,37 @@ async function guardarVisita(){
 // ---------- BUSCAR DEPA ----------
 function abrirDepas(){
   pantalla('depas'); $('dLista').innerHTML='';
+  if(SES.modo==='libre'){ abrirDepasLibre(); return; }
   conCatalogo($('dSel'),pintarDepas);
+}
+let LIB=null, LQ='', LF='';
+async function abrirDepasLibre(){
+  $('dSel').innerHTML='<div class="empty"><span class="spin" style="border-color:#c9d3e6;border-top-color:var(--blue)"></span></div>';
+  try{ const d=await rpc('vig_estados_libre',CRED); if(!d||!d.ok) throw 0; LIB=d.deptos||[]; }
+  catch(e){ $('dSel').innerHTML='<div class="empty">Sin conexión. <button class="btn sm ghost" id="reLib">Reintentar</button></div>'; $('reLib').onclick=abrirDepasLibre; return; }
+  $('dSel').innerHTML=`<label for="lq">Edificio o depto</label><input id="lq" placeholder="Ej. B-12 o B" autocapitalize="characters" autocomplete="off" value="${esc(LQ)}" style="text-transform:uppercase;font-size:1.1rem;font-weight:700">
+    <div class="seg2" style="margin-top:10px;grid-template-columns:repeat(3,1fr)"><button data-lf="" class="${LF===''?'on':''}">Todos</button><button data-lf="deudor" class="${LF==='deudor'?'on':''}">Deudores</button><button data-lf="al_corriente" class="${LF==='al_corriente'?'on':''}">Al corriente</button></div>`;
+  $('lq').oninput=()=>{LQ=$('lq').value;pintarDepasLibre();};
+  $('dSel').querySelectorAll('[data-lf]').forEach(b=>b.onclick=()=>{LF=b.dataset.lf;$('dSel').querySelectorAll('[data-lf]').forEach(x=>x.classList.toggle('on',x===b));pintarDepasLibre();});
+  pintarDepasLibre();
+}
+function pintarDepasLibre(){
+  const q=LQ.trim().toUpperCase().replace(/[\s_]+/g,'-'), deud=LIB.filter(d=>d.estado==='deudor').length;
+  const ls=LIB.filter(d=>(!LF||d.estado===LF)&&(!q||d.ident.startsWith(q)||d.ident.replace(/-/g,'').startsWith(q.replace(/-/g,''))));
+  const exacto=q&&/^[A-Z0-9]+-[A-Z0-9]+$/.test(q)&&!LIB.some(d=>d.ident===q);
+  $('dLista').innerHTML=!LIB.length?`<div class="card empty">La administración aún no ha marcado deudores en esta manzana.<br><span style="font-size:.84rem">Registra las visitas normal.</span></div>`:`
+    <div class="resumen-ed"><div><b style="color:var(--ok)">${LIB.length-deud}</b>Al corriente</div><div><b style="color:var(--warn)">${deud}</b>Deudores</div></div>
+    ${exacto?`<div class="card" style="font-size:.88rem"><b>${esc(q)}</b> no está en la lista: <b>sin dato de pagos</b>. <button class="btn sm ghost" id="lReg" style="margin-top:8px">Registrar su visita</button></div>`:''}
+    <div class="card" style="padding:4px 4px">${ls.length?ls.map(d=>{const [cls,txt]=leyendaLibre(d);return `
+      <div class="ley" data-ident="${esc(d.ident)}"><span class="dp">${esc(d.ident)}</span>
+        <span class="badge ${cls}"><span class="dot" style="background:currentColor"></span>${txt}</span></div>`;}).join(''):'<div class="empty">Ningún depa con ese filtro.</div>'}</div>
+    <p style="text-align:center;font-size:.8rem;color:#94a0b0">Toca un depa para registrar su visita. Los que no aparecen no tienen dato.</p>`;
+  if(exacto) $('lReg').onclick=()=>visitaLibre(q);
+  $('dLista').querySelectorAll('[data-ident]').forEach(r=>r.onclick=()=>visitaLibre(r.dataset.ident));
+}
+function visitaLibre(ident){
+  Object.assign(V,{ed:null,id:null,ficha:null,tipo:null,personas:1,depto:null});
+  $('vFicha').innerHTML=''; pantalla('visita'); cargarLibre(ident);
 }
 function pintarDepas(){
   const c=$('dSel');
