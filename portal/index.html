@@ -214,6 +214,11 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(-
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
         Pagar ahora
       </button>
+      <button class="nav-item" id="nav-agua" onclick="go('agua',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7c3.6 4.2 6 7.6 6 10.8a6 6 0 0 1-12 0c0-3.2 2.4-6.6 6-10.8z"/></svg>
+        Pagar agua
+        <span id="nav-agua-badge" style="display:none;margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#DC2626;color:#fff;font-size:10.5px;font-weight:800;align-items:center;justify-content:center"></span>
+      </button>
       <button class="nav-item" onclick="go('docs',this)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
         Documentos
@@ -703,6 +708,11 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(-
         <div id="convenios-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:18px"></div>
       </div>
 
+      <!-- PAGAR AGUA -->
+      <div class="page" id="page-agua">
+        <div id="agua-raiz" style="max-width:760px"></div>
+      </div>
+
       <!-- AVANCES (evidencias de jardinería y servicios) -->
       <div class="page" id="page-avances">
         <div id="avances-raiz" style="max-width:860px;margin:0 auto"></div>
@@ -1128,6 +1138,7 @@ async function refrescarPortal() {
     }
     await cargarConvenios();
     if (window.EchoAvances) { EchoAvances.teaser(); if (document.getElementById('page-avances').classList.contains('active')) EchoAvances.cargar(); }
+    if (window.EchoAgua) EchoAgua.cargar();
     await cargarMisDatos();
     await cargarAviso();
     await cargarMisRentas();
@@ -1665,6 +1676,7 @@ async function doLogin() {
     cargarSolicitudesCn();
     cargarMiRenta();
     if (window.EchoAvances) EchoAvances.teaser();
+    if (window.EchoAgua) EchoAgua.cargar();
 
   } catch(e) {
     err.style.display = 'block';
@@ -1971,10 +1983,11 @@ function go(id, el) {
   document.getElementById('page-' + id).classList.add('active');
   if (el) el.classList.add('active');
   document.getElementById('portal').classList.remove('menu-abierto');
-  const t = { dashboard:'Resumen', cuenta:'Estado de cuenta', pago:'Pagar ahora', docs:'Documentos', comunidad:'Contactos de emergencia', comunidad2:'Comunidad', convenios:'Convenios', mirenta:'Mi renta', misdatos:'Mis datos', misrentas:'Mis rentas', inquilinos:'Mis inquilinos', alberca:'Apartar alberca', incidencias:'Incidencias', avances:'Jardinería y avances' };
+  const t = { dashboard:'Resumen', cuenta:'Estado de cuenta', pago:'Pagar ahora', docs:'Documentos', comunidad:'Contactos de emergencia', comunidad2:'Comunidad', convenios:'Convenios', mirenta:'Mi renta', misdatos:'Mis datos', misrentas:'Mis rentas', inquilinos:'Mis inquilinos', alberca:'Apartar alberca', incidencias:'Incidencias', avances:'Jardinería y avances', agua:'Pagar agua' };
   document.getElementById('topbar-title').textContent = t[id] || id;
   if((id==='dashboard'||id==='cuenta')&&sesionUser&&sesionPass)cargarEstadoCuenta();
   if(id==='avances'&&sesionUser&&sesionPass&&window.EchoAvances)EchoAvances.abrir();
+  if(id==='agua'&&sesionUser&&sesionPass&&window.EchoAgua)EchoAgua.cargar();
 }
 
 function doLogout() {
@@ -1982,6 +1995,7 @@ function doLogout() {
   residente = null; pagos = []; incidencias = []; llamadas = []; eventos = []; encuestas = []; sesionUser = ''; sesionPass = ''; fotoBase64 = null;
   mpAccessToken = null; mpAuthPromise = null; pagoEnProceso = false;
   if (window.EchoAvances) EchoAvances.reiniciar();
+  if (window.EchoAgua) EchoAgua.reiniciar();
   document.getElementById('portal').classList.add('hidden');
   document.getElementById('login-screen').classList.remove('hidden');
   document.getElementById('input-user').value = '';
@@ -2106,5 +2120,6 @@ function doPago() {
 
 </script>
 <script src="/portal/avances.js?v=20261203"></script>
+<script src="/portal/agua.js?v=20261214"></script>
 </body>
 </html>

@@ -1867,17 +1867,23 @@ async function vGastos(){
 }
 
 /* ---------- LUZ Y AGUA ---------- */
-let svPer='';
+let svPer='',svFiltro='';
+const SV_EST={pendiente:['Pendiente','p-warn'],en_revision:['Por revisar','p-rev'],pagado:['Pagado ✓','p-ok'],rechazado:['Rechazado','p-warn']};
 async function vServicios(){
   if(!D.units){const d=await rpc('pg_listar_unidades',C); D.units=d.unidades||[];}
   D.sv=await rpc('pg_recibos_servicios',{...C,p_condominio:1,p_periodo:svPer||null});
-  const r=D.sv.resumen||{}, recs=D.sv.recibos||[];
+  const r=D.sv.resumen||{}, todos=D.sv.recibos||[];
+  const recs=svFiltro?todos.filter(x=>(x.estado||'pendiente')===svFiltro):todos;
+  const orgs=D.sv.organismos||[];
   const ICO={luz:'⚡',agua:'💧',gas:'🔥',internet:'🌐'};
+  const nRev=Number(r.revision||0);
   $('vista').innerHTML=`
+    <style>.p-rev{background:#FFF4DB;color:#9A5B00}</style>
     <div class="kpis">
       <div class="kpi"><div class="l">⚡ Luz</div><div class="v">${money(r.luz)}</div></div>
       <div class="kpi"><div class="l">💧 Agua</div><div class="v">${money(r.agua)}</div></div>
       <div class="kpi"><div class="l">Por pagar</div><div class="v" style="color:${Number(r.pendiente)>0?'var(--warn)':'var(--ok)'}">${money(r.pendiente)}</div></div>
+      <div class="kpi" data-fr="en_revision" style="cursor:pointer;${nRev?'box-shadow:0 0 0 2px #F2B53A inset':''}"><div class="l">📎 Comprobantes por revisar</div><div class="v" style="color:${nRev?'#9A5B00':'var(--ok)'}">${nRev}</div></div>
     </div>
     <details class="acc"><summary>Cargar recibo</summary>
       <div class="grid g2" style="margin-top:12px">
@@ -1891,17 +1897,33 @@ async function vServicios(){
       <div style="margin-top:11px"><label>Liga al PDF</label><input id="sL" placeholder="https://…"></div>
       <button class="btn wide" id="sG" style="margin-top:13px">Cargar recibo</button>
     </details>
-    <div class="card tight"><label>Periodo</label><select id="sF"><option value="">Todos</option>${(D.sv.periodos||[]).map(p=>`<option${svPer===p?' selected':''}>${p}</option>`).join('')}</select></div>
-    ${recs.length?recs.map(x=>`
-      <div class="item">
+    <details class="acc"><summary>Ligas de pago de agua (portal del residente)</summary>
+      <p class="sub" style="margin:10px 0 12px">El residente ve el botón “Pagar en línea” cuando su organismo tiene liga. ${Number(D.sv.contratos||0)} residentes ya registraron su contrato.</p>
+      ${orgs.filter(o=>o.codigo!=='OTRO').map(o=>`<div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:9px">
+        <div style="flex:1"><label>${esc(o.nombre)}</label><input data-ou="${esc(o.codigo)}" value="${esc(o.url_pago||'')}" placeholder="https://…"></div>
+        <button class="btn gh sm" data-og="${esc(o.codigo)}">Guardar</button></div>`).join('')}
+    </details>
+    <div class="card tight" style="display:flex;gap:10px;flex-wrap:wrap">
+      <div style="flex:1;min-width:140px"><label>Periodo</label><select id="sF"><option value="">Todos</option>${(D.sv.periodos||[]).map(p=>`<option${svPer===p?' selected':''}>${p}</option>`).join('')}</select></div>
+      <div style="flex:1;min-width:140px"><label>Estado</label><select id="sE"><option value="">Todos</option>${Object.entries(SV_EST).map(([k,v])=>`<option value="${k}"${svFiltro===k?' selected':''}>${v[0].replace(' ✓','')}</option>`).join('')}</select></div>
+    </div>
+    ${recs.length?recs.map(x=>{const e=SV_EST[x.estado||'pendiente']||SV_EST.pendiente;return `
+      <div class="item"${x.estado==='en_revision'?' style="border-color:#F2B53A"':''}>
         <div class="ihead"><span class="iname">${ICO[x.tipo]||'📄'} ${esc(x.ident)} · ${esc(x.periodo)}</span>
-          <span class="pill ${x.pagado?'p-ok':'p-warn'}">${x.pagado?'Pagado ✓':'Pendiente'}</span></div>
-        <p class="sub">${esc(x.propietario||'—')}${x.consumo?' · '+esc(x.consumo):''}${x.fecha_vencimiento?' · vence '+fecha(x.fecha_vencimiento):''}</p>
+          <span class="pill ${e[1]}">${e[0]}</span></div>
+        <p class="sub">${esc(x.propietario||'—')}${x.contrato?' · '+esc(x.contrato):''}${x.consumo?' · '+esc(x.consumo):''}${x.fecha_vencimiento?' · vence '+fecha(x.fecha_vencimiento):''}</p>
+        ${x.reportado_en?`<p class="sub">Comprobante enviado ${fecha(x.reportado_en)}${x.referencia_pago?' · ref. '+esc(x.referencia_pago):''}${x.creado_por==='residente'?' · registrado por el residente':''}</p>`:''}
+        ${x.estado==='rechazado'&&x.motivo_rechazo?`<p class="sub" style="color:var(--warn)">Motivo: ${esc(x.motivo_rechazo)}</p>`:''}
         <div style="font-weight:700;margin-top:5px">${money(x.monto)}${x.archivo_url?` · <a href="${esc(x.archivo_url)}" target="_blank">Ver PDF</a>`:''}</div>
-        <div class="acts"><button class="btn gh sm" data-sp="${x.id}" data-v="${x.pagado?0:1}">${x.pagado?'Marcar pendiente':'Marcar pagado'}</button>
+        <div class="acts">
+          ${x.tiene_comprobante?`<button class="btn gh sm" data-sc="${x.id}">📎 Ver comprobante</button>`:''}
+          ${x.estado==='en_revision'?`<button class="btn sm" data-sa="${x.id}">Aprobar</button><button class="btn gh sm" data-sr="${x.id}" style="color:var(--warn)">Rechazar</button>`
+            :`<button class="btn gh sm" data-sp="${x.id}" data-v="${x.pagado?0:1}">${x.pagado?'Marcar pendiente':'Marcar pagado'}</button>`}
           <button class="btn gh sm" data-sd="${x.id}" style="color:var(--warn)">Borrar</button></div>
-      </div>`).join(''):'<div class="empty"><div class="e">⚡💧</div><div class="t">Sin recibos</div><div>Carga los de CFE y CAPA.</div></div>'}`;
+      </div>`;}).join(''):'<div class="empty"><div class="e">⚡💧</div><div class="t">Sin recibos</div><div>Carga los de CFE y CAPA.</div></div>'}`;
   $('sF').onchange=e=>{svPer=e.target.value;vServicios();};
+  $('sE').onchange=e=>{svFiltro=e.target.value;vServicios();};
+  $('vista').querySelector('[data-fr]').onclick=()=>{svFiltro=svFiltro==='en_revision'?'':'en_revision';vServicios();};
   $('sG').onclick=async()=>{
     if(!$('sP').value.trim()||!Number($('sM').value)){toast('Periodo y monto son obligatorios.','err');return;}
     const b=$('sG');b.disabled=true;b.innerHTML='<span class="sp"></span>';
@@ -1910,6 +1932,24 @@ async function vServicios(){
       p_venc:$('sV').value||null,p_url:$('sL').value.trim()});
     if(r2&&r2.ok){toast('Recibo cargado','good');vServicios();}else{toast('No se pudo cargar.','err');b.disabled=false;b.textContent='Cargar recibo';}
   };
+  $('vista').querySelectorAll('[data-og]').forEach(b=>b.onclick=async()=>{
+    const v=$('vista').querySelector(`[data-ou="${b.dataset.og}"]`).value.trim();
+    if(v&&!/^https:\/\//i.test(v)){toast('La liga debe empezar con https://','err');return;}
+    const r2=await rpc('pg_organismo_url',{...C,p_codigo:b.dataset.og,p_url:v});
+    toast(r2&&r2.ok?'Liga guardada':'No se pudo guardar.',r2&&r2.ok?'good':'err');
+  });
+  $('vista').querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>verComprobanteServicio(Number(b.dataset.sc)));
+  $('vista').querySelectorAll('[data-sa]').forEach(b=>b.onclick=async()=>{
+    b.disabled=true;
+    const r2=await rpc('pg_revisar_pago_servicio',{...C,p_id:Number(b.dataset.sa),p_aprobar:true,p_motivo:null});
+    if(r2&&r2.ok){toast('Pago aprobado','good');vServicios();}else{toast('No se pudo aprobar.','err');b.disabled=false;}
+  });
+  $('vista').querySelectorAll('[data-sr]').forEach(b=>b.onclick=async()=>{
+    const m=prompt('Motivo del rechazo (lo verá el residente):','El comprobante no es legible');
+    if(m===null)return;
+    const r2=await rpc('pg_revisar_pago_servicio',{...C,p_id:Number(b.dataset.sr),p_aprobar:false,p_motivo:m});
+    if(r2&&r2.ok){toast('Rechazado','good');vServicios();}else toast('No se pudo rechazar.','err');
+  });
   $('vista').querySelectorAll('[data-sp]').forEach(b=>b.onclick=async()=>{
     const r2=await rpc('pg_recibo_servicio_estado',{...C,p_id:Number(b.dataset.sp),p_pagado:b.dataset.v==='1'});
     if(r2&&r2.ok){toast('Actualizado','good');vServicios();}
@@ -1919,6 +1959,19 @@ async function vServicios(){
     const r2=await rpc('pg_borrar_recibo_servicio',{...C,p_id:Number(b.dataset.sd)});
     if(r2&&r2.ok){toast('Borrado','good');vServicios();}
   });
+}
+async function verComprobanteServicio(id){
+  sheet('<div style="padding:20px;text-align:center"><span class="sp"></span></div>');
+  const r=await rpc('pg_comprobante_servicio',{...C,p_id:id});
+  if(!r||!r.ok){sheet('<p style="padding:16px">No se encontró el comprobante.</p>');return;}
+  const src=`data:${r.mime};base64,${r.data}`;
+  if(r.mime==='application/pdf'){
+    const bin=atob(r.data),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+    const url=window.URL.createObjectURL(new Blob([u8],{type:'application/pdf'}));
+    sheet(`<h3 style="margin:0 0 12px">Comprobante</h3><a class="btn wide" href="${url}" target="_blank" rel="noopener">Abrir PDF</a>`);
+  }else{
+    sheet(`<h3 style="margin:0 0 12px">Comprobante</h3><img src="${src}" alt="Comprobante" style="width:100%;border-radius:12px;border:1px solid var(--border)"><a class="btn gh wide" style="margin-top:10px" href="${src}" download="comprobante-${id}.jpg">Descargar</a>`);
+  }
 }
 
 /* ---------- RENTAS ---------- */
