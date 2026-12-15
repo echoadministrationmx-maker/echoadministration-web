@@ -1021,7 +1021,7 @@ async function abrirUnidad(u){
       ${m80?'':`<div class="grid g2" style="margin-bottom:12px"><div><label for="pagForma">Forma de pago</label><select id="pagForma"><option>Transferencia</option><option>Depósito</option><option>Efectivo</option><option>Tarjeta</option><option>Otro</option></select></div>
         <div><label for="pagFecha">Fecha en que pagó</label><input id="pagFecha" type="date" value="${_hoyMx.toLocaleDateString('sv-SE')}" max="${_hoyMx.toLocaleDateString('sv-SE')}"></div>
         <div style="grid-column:1/-1"><label for="pagRef">Referencia (opcional)</label><input id="pagRef" maxlength="120" placeholder="Folio o clave de rastreo"></div></div>`}
-      <button class="btn ok wide" id="marcar" disabled>Marcar como pagados</button>
+      ${m80?'':`<div class="card tight" style="margin:12px 0;background:#F5F8FF;border-color:#CAD9F3"><label for="tipoPagoM60">Tipo de pago</label><select id="tipoPagoM60"><option value="full">Mensualidad completa</option><option value="partial">Abono parcial</option></select><div id="abonoM60Preview" hidden style="margin-top:12px"><label for="importeAbonoM60">Importe del abono (MXN)</label><input id="importeAbonoM60" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="250.00"><p id="saldoAbonoM60" class="sub" aria-live="polite"></p><p class="sub">Vista previa: el registro de abonos aún no está habilitado. No modifica saldos ni marca meses pagados.</p></div></div>`}<button class="btn ok wide" id="marcar" disabled>Marcar como pagados</button>
     </div>`:''}
     <div style="margin-top:14px;border-top:1px solid var(--mid);padding-top:12px">
       ${m80?`<button class="btn gh sm" id="verPagados">↩ Corregir un pago ya registrado</button>`:`<button class="btn gh sm" onclick="cerrarSheet();ir('historial-m60')">↩ Corregir un pago ya registrado</button>`}
@@ -1049,15 +1049,27 @@ async function abrirUnidad(u){
     l.innerHTML=`<input type="checkbox" checked value="${id}" data-m="${cuota}" data-c="Cuota ${MES[mm]} ${y}" style="width:18px;height:18px;accent-color:var(--blue);flex:none"><span style="flex:1">${MES[mm]} <span style="color:var(--faint)">${y}</span></span><b class="mono">${money(cuota)}</b>`;
     l.querySelector('input').onchange=recalc;$('otrosMeses').appendChild(l);recalc();
   };
+  const tipoPago=$('tipoPagoM60'), importeAbono=$('importeAbonoM60');
+  if(tipoPago) tipoPago.onchange=recalc;
+  if(importeAbono) importeAbono.oninput=recalc;
   function recalc(){
     const s=[...box.querySelectorAll('input[type=checkbox]:checked')];
-    $('selT').textContent=money(s.reduce((a,c)=>a+Number(c.dataset.m),0));
-    $('marcar').disabled=s.length===0;
+    const total=s.reduce((a,c)=>a+Number(c.dataset.m),0);
+    const parcial=tipoPago?.value==='partial';
+    $('selT').textContent=money(total);
+    if(tipoPago){
+      $('abonoM60Preview').hidden=!parcial;
+      const importe=Number(importeAbono.value);
+      $('saldoAbonoM60').textContent=s.length!==1?'Selecciona una sola mensualidad para simular el abono.': !Number.isFinite(importe)||importe<=0||importe>=total?'Ingresa un importe mayor a cero y menor a la mensualidad.': 'Abono: '+money(importe)+' · Saldo restante simulado: '+money(total-importe);
+    }
+    $('marcar').textContent=parcial?'Registro de abonos pendiente de habilitación':'Marcar como pagados';
+    $('marcar').disabled=parcial||s.length===0;
   }
 }
 
 async function marcarPagos(u,d){
   const box=$('sheetBox');
+  if($('tipoPagoM60')?.value==='partial'){toast('El registro de abonos todavía no está habilitado.','err');return;}
   const sel=[...box.querySelectorAll('input[type=checkbox]:checked')];
   const ids=sel.map(c=>Number(c.value));
   const conceptos=sel.map(c=>({c:c.dataset.c,m:Number(c.dataset.m)}));
