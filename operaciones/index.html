@@ -1891,6 +1891,15 @@ async function vServicios(){
       <div style="margin-top:11px"><label>Liga al PDF</label><input id="sL" placeholder="https://…"></div>
       <button class="btn wide" id="sG" style="margin-top:13px">Cargar recibo</button>
     </details>
+    <details class="acc"><summary>⚡ Número de servicio CFE por unidad · ${D.units.filter(u=>u.num_servicio_cfe).length}/${D.units.length} capturados</summary>
+      <p class="sub" style="margin-top:10px">Lo ven los propietarios en su portal para pagar su luz directo en CFE. Son los 12 dígitos que vienen en el recibo.</p>
+      <div class="grid g2" style="margin-top:10px">
+        <div><label>Unidad *</label><input id="cfI" list="sU" placeholder="A-101"></div>
+        <div><label>Número de servicio</label><input id="cfN" inputmode="numeric" maxlength="15" placeholder="000 000 000 000"></div>
+      </div>
+      <p class="sub" id="cfA" style="margin-top:6px"></p>
+      <button class="btn wide" id="cfG" style="margin-top:11px">Guardar número</button>
+    </details>
     <div class="card tight"><label>Periodo</label><select id="sF"><option value="">Todos</option>${(D.sv.periodos||[]).map(p=>`<option${svPer===p?' selected':''}>${p}</option>`).join('')}</select></div>
     ${recs.length?recs.map(x=>`
       <div class="item">
@@ -1902,6 +1911,20 @@ async function vServicios(){
           <button class="btn gh sm" data-sd="${x.id}" style="color:var(--warn)">Borrar</button></div>
       </div>`).join(''):'<div class="empty"><div class="e">⚡💧</div><div class="t">Sin recibos</div><div>Carga los de CFE y CAPA.</div></div>'}`;
   $('sF').onchange=e=>{svPer=e.target.value;vServicios();};
+  const cfU=()=>D.units.find(u=>u.ident.toUpperCase()===$('cfI').value.trim().toUpperCase());
+  $('cfI').oninput=()=>{const u=cfU();
+    $('cfA').textContent=u?(u.nombre_completo||'')+(u.num_servicio_cfe?' · actual: '+u.num_servicio_cfe:' · sin número'):'';
+    if(u)$('cfN').value=u.num_servicio_cfe||'';};
+  $('cfG').onclick=async()=>{
+    const u=cfU(); if(!u){toast('Elige una unidad de la lista.','err');return;}
+    const n=$('cfN').value.replace(/\D/g,'');
+    if(n&&n.length!==12){toast('El número de servicio CFE debe tener 12 dígitos.','err');return;}
+    const b=$('cfG');b.disabled=true;b.innerHTML='<span class="sp"></span>';
+    try{const r2=await rpc('pg_guardar_servicio_cfe',{...C,p_ident:u.ident,p_num:n});
+      if(r2&&r2.ok){u.num_servicio_cfe=r2.num;toast(n?'Número guardado · '+u.ident:'Número borrado · '+u.ident,'good');vServicios();}
+      else{toast((r2&&r2.error)||'No se pudo guardar.','err');b.disabled=false;b.textContent='Guardar número';}
+    }catch(e){toast('Error de conexión.','err');b.disabled=false;b.textContent='Guardar número';}
+  };
   $('sG').onclick=async()=>{
     if(!$('sP').value.trim()||!Number($('sM').value)){toast('Periodo y monto son obligatorios.','err');return;}
     const b=$('sG');b.disabled=true;b.innerHTML='<span class="sp"></span>';

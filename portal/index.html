@@ -572,6 +572,7 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(-
         <div style="background:#fff;border:1px solid var(--border);border-radius:18px;padding:22px;max-width:760px;margin-top:16px">
           <h3 style="margin:0 0 4px;font-size:17px;color:var(--ink)">Recibos de servicios</h3>
           <p style="color:var(--muted);font-size:12px;margin:0 0 14px">Luz y agua de tu unidad, cargados por la administración.</p>
+          <div id="inqCfe"></div>
           <div id="inqServicios"></div>
         </div>
       </div>
@@ -1180,6 +1181,16 @@ function renderInquilinos(){
       </div>
     </div>`).join('') : '<div style="color:var(--muted);font-size:13px">Aún no has registrado a nadie. Si rentas tu depa, agrégalo aquí.</div>';
 
+  const cfe=(INQ.num_servicio_cfe||'').replace(/\D/g,'');
+  document.getElementById('inqCfe').innerHTML = cfe ? `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#F4F7FF;border:1px solid #DCE5FB;border-radius:13px;padding:14px 16px;margin-bottom:14px">
+      <div>
+        <div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">⚡ Número de servicio CFE</div>
+        <div style="font-size:20px;font-weight:700;color:var(--ink);letter-spacing:.08em;margin-top:3px;font-variant-numeric:tabular-nums">${cfe.replace(/(\d{3})(?=\d)/g,'$1 ')}</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:3px">Úsalo para consultar o pagar tu luz en la app CFE Contigo o en cfe.mx.</div>
+      </div>
+      <button id="cfeCopy" onclick="copiarCfe('${cfe}')" style="background:var(--blue);color:#fff;border:0;border-radius:9px;padding:9px 15px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer">Copiar</button>
+    </div>` : '';
   const serv=INQ.servicios||[];
   document.getElementById('inqServicios').innerHTML = serv.length ? serv.map(x=>`
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #F1F3F7;flex-wrap:wrap">
@@ -1191,6 +1202,13 @@ function renderInquilinos(){
         ${x.archivo_url?`<a href="${x.archivo_url}" target="_blank" style="color:var(--blue);font-size:12px;font-weight:600">Ver</a>`:''}
       </div>
     </div>`).join('') : '<div style="color:var(--muted);font-size:13px">Aún no hay recibos cargados para tu unidad.</div>';
+}
+
+function copiarCfe(n){
+  const b=document.getElementById('cfeCopy');
+  const ok=()=>{ if(b){ b.textContent='Copiado ✓'; setTimeout(()=>{ b.textContent='Copiar'; },1800); } };
+  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(n).then(ok).catch(()=>prompt('Copia tu número de servicio:',n)); }
+  else prompt('Copia tu número de servicio:',n);
 }
 
 function nuevoInquilino(){ formInquilino(null); }
