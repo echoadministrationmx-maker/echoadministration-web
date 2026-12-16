@@ -87,7 +87,7 @@
     },
     {
       "source": "/avances/manzana-77",
-      "destination": "/avances/index.html"
+      "destination": "/avances"
     }
   ],
   "headers": [
