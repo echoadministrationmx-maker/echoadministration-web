@@ -46,7 +46,7 @@ async function vEvidencias() {
       <div class="kpi"><div class="l">Última publicación</div><div class="v" style="${dias != null && dias > 7 ? 'color:var(--warn)' : ''}">${dias == null ? '—' : dias === 0 ? 'Hoy' : dias === 1 ? 'Ayer' : `Hace ${dias} d`}</div><div class="s">${dias != null && dias > 7 ? 'Los residentes no ven avances recientes' : 'fecha de la jornada'}</div></div>
       <div class="kpi"><div class="l">Sin publicar</div><div class="v" style="${borr ? 'color:var(--amber)' : ''}">${borr}</div><div class="s">ocultas o en borrador</div></div>
     </div>
-    ${sinPortal ? `<div class="card tight" style="background:var(--amberbg);border-color:#F3D9A4;color:var(--amber);font-size:.86rem;font-weight:600">Este condominio todavía no tiene portal de residentes con inicio de sesión. Puedes ir cargando las evidencias; se mostrarán en cuanto se active.</div>` : ''}
+    ${sinPortal && typeof amLink === 'function' && amLink(cond) ? amTarjetaLink(cond, true, '') : sinPortal ? `<div class="card tight" style="background:var(--amberbg);border-color:#F3D9A4;color:var(--amber);font-size:.86rem;font-weight:600">Este condominio todavía no tiene portal de residentes con inicio de sesión. Puedes ir cargando las evidencias; se mostrarán en cuanto se active.</div>` : ''}
     <div id="evCarga"></div>
     <div id="evBorrador"></div>
     <div class="card">

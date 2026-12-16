@@ -23,13 +23,18 @@
 
   const st = { servicio: null, visitas: [], resumen: {}, servicios: [], fin: false, cargando: false, cargado: false };
 
+  // Página pública (/avances/<manzana>): sin inicio de sesión, solo jornadas publicadas.
+  const PUB = window.ECHO_AVANCES_PUBLICO || null;
   async function pedir(antes) {
-    const r = await fetch(`${URL}/rpc/portal_evidencias`, {
+    const r = await fetch(`${URL}/rpc/${PUB ? 'avances_publicos' : 'portal_evidencias'}`, {
       method: 'POST', headers: H,
-      body: JSON.stringify({ p_user_id: sesionUser, p_password: sesionPass, p_servicio: st.servicio, p_antes: antes || null })
+      body: JSON.stringify(PUB
+        ? { p_codigo: PUB.codigo, p_servicio: st.servicio, p_antes: antes || null }
+        : { p_user_id: sesionUser, p_password: sesionPass, p_servicio: st.servicio, p_antes: antes || null })
     });
     const d = r.ok ? await r.json() : null;
     if (!d || !d.ok) throw new Error('sin_datos');
+    if (PUB && typeof PUB.alRecibir === 'function' && !antes) PUB.alRecibir(d);
     return d;
   }
 
@@ -84,7 +89,7 @@
 
     let html = `
       <section class="av-hero" aria-labelledby="av-h">
-        <div class="av-eyebrow">${esc(eyebrow || 'Jardinería')} · Manzana 80</div>
+        <div class="av-eyebrow">${esc(eyebrow || 'Jardinería')} · ${esc(PUB?.nombre || 'Manzana 80')}</div>
         <h2 id="av-h">${esc(titulo)}</h2>
         <p>Fotos reales que sube el equipo al terminar cada jornada.</p>
         <div class="av-stats">

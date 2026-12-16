@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Avances del condominio — Echo Administración</title>
+<meta name="description" content="Jardinería, limpieza y control de la alberca de tu condominio, con fotos reales del equipo de Echo.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/portal/avances.css?v=20261216">
+<style>
+:root{--blue:#1847CC;--blue-light:#EBF0FD;--navy:#0B2545;--ink:#0F1923;--body:#374151;--muted:#6B7280;--border:#E5E7EB;--bg:#F6F8FB;--ok:#047857;--okbg:#ECFDF5;--amb:#B45309;--ambbg:#FFFBEB;--bad:#B91C1C;--badbg:#FEF2F2;--aqua:#0E8FB8}
+*{box-sizing:border-box;margin:0;padding:0;min-width:0}
+body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:var(--bg);color:var(--body);font-size:15px;line-height:1.5;overflow-x:clip}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid #7BA8FF;outline-offset:2px}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{background:var(--navy);color:#fff}
+.top{max-width:900px;margin:0 auto;padding:18px 18px 0}
+.marca{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;color:#B9CDF0}
+.marca b{background:#fff;color:var(--navy);border-radius:7px;padding:2px 9px;font-weight:800;letter-spacing:-.01em}
+header h1{font-size:clamp(26px,5vw,38px);font-weight:800;letter-spacing:-.02em;line-height:1.1;margin:12px 0 4px}
+header p{color:#C7D6EF;font-size:14.5px;max-width:560px;margin-bottom:16px}
+nav{display:flex;gap:4px;overflow-x:auto}
+nav button{background:none;border:0;color:#C7D6EF;font-weight:700;font-size:14.5px;padding:12px 16px;border-radius:12px 12px 0 0;min-height:44px;white-space:nowrap}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+main{max-width:900px;margin:0 auto;padding:20px 16px 60px}
+footer{max-width:900px;margin:0 auto;padding:0 16px 40px;font-size:12.5px;color:var(--muted)}
+
+.al-estado{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+@media(max-width:480px){.med{padding:12px}.med b{font-size:22px}}
+.al-hero{grid-column:1/-1;border-radius:18px;padding:22px;color:#fff;background:radial-gradient(120% 140% at 100% 0%,#38BDF8 0%,#0E7490 50%,#0B2545 100%)}
+.al-hero .ey{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;opacity:.75}
+.al-hero h2{font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.2;margin-top:6px}
+.al-hero p{font-size:13.5px;opacity:.85;margin-top:6px}
+.med{background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px 16px;border-top:4px solid var(--border)}
+.med span{display:block;font-size:12.5px;color:var(--muted);font-weight:600}
+.med b{display:block;font-size:30px;font-weight:800;color:var(--ink);letter-spacing:-.02em;line-height:1.15}
+.med i{font-style:normal;font-size:12.5px;font-weight:700}
+.med.ok{border-top-color:var(--ok)}.med.ok i{color:var(--ok)}
+.med.warn{border-top-color:var(--amb)}.med.warn i{color:var(--amb)}
+.med.bad{border-top-color:var(--bad)}.med.bad i{color:var(--bad)}
+.card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px}
+.card h3{font-size:15px;font-weight:800;color:var(--ink)}
+.card .sub{font-size:12.5px;color:var(--muted)}
+.graficas{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.graficas svg{width:100%;height:160px;display:block;margin-top:8px}
+.hist{list-style:none}
+.hist li{display:grid;grid-template-columns:86px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--border)}
+.hist li:first-child{border-top:0}
+.hist .f{font-weight:800;color:var(--ink);font-size:14px;line-height:1.25}
+.hist .f small{display:block;font-weight:500;color:var(--muted);font-size:12.5px}
+.vals{display:flex;flex-wrap:wrap;gap:6px}
+.v{font-size:12.5px;font-weight:700;border-radius:999px;padding:3px 10px;background:var(--blue-light);color:var(--blue)}
+.v.ok{background:var(--okbg);color:var(--ok)}.v.warn{background:var(--ambbg);color:var(--amb)}.v.bad{background:var(--badbg);color:var(--bad)}
+.hist p{font-size:13.5px;margin-top:6px;color:var(--body);overflow-wrap:anywhere}
+.hist .q{color:var(--muted);font-size:12.5px;margin-top:4px}
+.rangos{font-size:13px;color:var(--muted);line-height:1.6}
+.rangos b{color:var(--ink)}
+.vacio{text-align:center;padding:40px 16px;color:var(--muted);background:#fff;border:1px dashed var(--border);border-radius:16px}
+.vacio b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
+.nohay{max-width:440px;margin:12vh auto;text-align:center;padding:0 20px;color:var(--muted)}
+.nohay b{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div class="marca"><b>echo</b> Administración</div>
+    <h1 id="titulo">Avances del condominio</h1>
+    <p>Lo que hace el equipo cada día en tu condominio, con fotos reales, y el control del agua de la alberca.</p>
+    <nav role="tablist" aria-label="Secciones">
+      <button role="tab" id="tab-avances" aria-controls="sec-avances" aria-selected="true">🌿 Jardinería y avances</button>
+      <button role="tab" id="tab-alberca" aria-controls="sec-alberca" aria-selected="false">💧 Control de alberca</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section id="sec-avances" role="tabpanel" aria-labelledby="tab-avances">
+    <div id="avances-raiz"></div>
+  </section>
+
+  <section id="sec-alberca" role="tabpanel" aria-labelledby="tab-alberca" class="hidden">
+    <div class="al-estado">
+      <div class="al-hero">
+        <div class="ey">Alberca · <span id="al-cond">Condominio</span></div>
+        <h2 id="al-titulo">Así está el agua de la alberca</h2>
+        <p id="al-cuando">Cargando la última medición…</p>
+      </div>
+      <div class="med" id="m-cloro"><span>Cloro libre</span><b>—</b><i></i></div>
+      <div class="med" id="m-ph"><span>pH</span><b>—</b><i></i></div>
+      <div class="med" id="m-temp"><span>Temperatura</span><b>—</b><i></i></div>
+    </div>
+    <div class="graficas">
+      <div class="card"><h3>Cloro libre (ppm)</h3><div class="sub">Franja verde: rango ideal, de 1 a 3 ppm</div><svg id="g-cloro" role="img" aria-label="Gráfica de cloro libre de las últimas mediciones"></svg></div>
+      <div class="card"><h3>pH</h3><div class="sub">Franja verde: rango ideal, de 7.2 a 7.8</div><svg id="g-ph" role="img" aria-label="Gráfica de pH de las últimas mediciones"></svg></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-bottom:4px">Bitácora de la alberca</h3>
+      <ul class="hist" id="al-hist"><li><span class="sub">Cargando…</span></li></ul>
+    </div>
+    <div class="card rangos">
+      <b>¿Cómo leer los valores?</b><br>
+      Cloro libre: de 1 a 3 ppm desinfecta sin irritar. pH: de 7.2 a 7.8 es cómodo para ojos y piel y deja trabajar al cloro. Alcalinidad: de 80 a 120 ppm mantiene estable el pH.<br>
+      Verde: en rango · Ámbar: cerca del límite · Rojo: fuera de rango, el equipo lo corrige en la siguiente visita.
+    </div>
+  </section>
+</main>
+<footer>Echo Administración · Esta página se actualiza sola cada vez que el equipo sube una jornada o una medición.</footer>
+
+<script>
+const SUPABASE_URL = 'https://nwqigjkmlkwyyblgqppm.supabase.co';
+const URL = SUPABASE_URL + '/rest/v1';
+const KEY = 'sb_publishable_Gscgjva4RQkFZfwANPpueg_rKfWJ_nU';
+const H = { 'apikey': KEY, 'Authorization': 'Bearer ' + KEY, 'Content-Type': 'application/json', 'Accept': 'application/json' };
+// /avances/manzana-77 → M77. Solo responden las manzanas con avances públicos activados en la base.
+const MANZANAS = { 'manzana-77': { codigo: 'M77', nombre: 'Manzana 77' } };
+const ruta = location.pathname.replace(/\/+$/, '').split('/').pop();
+const MZ = MANZANAS[ruta] || null;
+let sesionUser = null, sesionPass = null;
+function go() {}
+window.ECHO_AVANCES_PUBLICO = MZ ? { ...MZ, alRecibir: d => { window.__alberca = d.alberca || []; pintarAlberca(); } } : null;
+</script>
+<script src="/portal/avances.js?v=20261216"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fCorta = f => new Date(f + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
+const fLarga = f => { const s = new Date(f + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }); return s.charAt(0).toUpperCase() + s.slice(1); };
+const hoyMx = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Cancun' });
+const dias = f => Math.round((Date.parse(hoyMx() + 'T12:00:00') - Date.parse(f + 'T12:00:00')) / 864e5);
+const rel = f => { const d = dias(f); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : d < 7 ? `hace ${d} días` : 'el ' + fCorta(f); };
+const n = v => v == null || v === '' ? null : Number(v);
+const RANGO = { cloro: [1, 3, .5, 5], ph: [7.2, 7.8, 7.0, 8.0] };
+const nivel = (k, v) => { if (v == null || isNaN(v)) return ''; const [lo, hi, blo, bhi] = RANGO[k]; return v >= lo && v <= hi ? 'ok' : v >= blo && v <= bhi ? 'warn' : 'bad'; };
+const TXT = { ok: 'En rango', warn: 'Cerca del límite', bad: 'Fuera de rango' };
+
+if (!MZ) {
+  document.querySelector('main').innerHTML = '<div class="nohay"><b>Página no encontrada</b>Revisa el enlace que te compartió la administración.</div>';
+  document.querySelector('nav').classList.add('hidden');
+} else {
+  document.title = `${MZ.nombre} · Avances y alberca — Echo Administración`;
+  $('titulo').textContent = MZ.nombre;
+  $('al-cond').textContent = MZ.nombre;
+}
+
+/* Pestañas (#alberca se puede compartir directo) */
+function mostrar(t) {
+  for (const k of ['avances', 'alberca']) {
+    $('sec-' + k).classList.toggle('hidden', k !== t);
+    $('tab-' + k).setAttribute('aria-selected', String(k === t));
+  }
+  if (t === 'alberca') graficas();
+}
+$('tab-avances').onclick = () => { history.replaceState(null, '', location.pathname); mostrar('avances'); };
+$('tab-alberca').onclick = () => { history.replaceState(null, '', '#alberca'); mostrar('alberca'); };
+mostrar(location.hash === '#alberca' ? 'alberca' : 'avances');
+
+/* Alberca */
+window.pintarAlberca = function () {
+  const L = window.__alberca || [];
+  const u = L.find(x => x.cloro != null || x.ph != null) || L[0];
+  if (!u) {
+    $('al-cuando').textContent = 'Todavía no hay mediciones registradas.';
+    $('al-hist').innerHTML = '<li><span class="sub">En cuanto el equipo registre la primera medición, aparecerá aquí.</span></li>';
+    graficas(); return;
+  }
+  const g = [nivel('cloro', n(u.cloro)), nivel('ph', n(u.ph))].filter(Boolean);
+  $('al-titulo').textContent = !g.length ? 'Así está el agua de la alberca' : g.every(x => x === 'ok') ? 'El agua está en rango' : g.includes('bad') ? 'El agua necesita ajuste' : 'El agua está cerca del límite';
+  $('al-cuando').textContent = `Última medición ${rel(u.fecha)}${u.hora ? ' a las ' + u.hora : ''}${u.responsable ? ' · ' + u.responsable : ''}`;
+  for (const [k, id, fmt] of [['cloro', 'm-cloro', v => v + ' ppm'], ['ph', 'm-ph', v => v]]) {
+    const v = n(u[k]), lv = nivel(k, v), el = $(id);
+    el.className = 'med ' + lv;
+    el.querySelector('b').textContent = v == null ? '—' : fmt(v);
+    el.querySelector('i').textContent = TXT[lv] || '';
+  }
+  const t = L.find(x => x.temperatura != null);
+  $('m-temp').querySelector('b').textContent = t ? n(t.temperatura) + ' °C' : '—';
+  $('al-hist').innerHTML = L.slice(0, 30).map(x => {
+    const vals = [
+      x.cloro != null ? `<span class="v ${nivel('cloro', n(x.cloro))}">Cloro ${esc(n(x.cloro))} ppm</span>` : '',
+      x.ph != null ? `<span class="v ${nivel('ph', n(x.ph))}">pH ${esc(n(x.ph))}</span>` : '',
+      x.alcalinidad != null ? `<span class="v">Alc. ${esc(x.alcalinidad)}</span>` : '',
+      x.temperatura != null ? `<span class="v">${esc(n(x.temperatura))} °C</span>` : ''
+    ].join('');
+    return `<li><div class="f">${esc(fCorta(x.fecha))}<small>${esc(x.hora || '')}</small></div><div>
+      ${vals ? `<div class="vals">${vals}</div>` : ''}
+      ${(x.tareas || []).length ? `<p>✓ ${esc(x.tareas.join(' · '))}</p>` : ''}
+      ${x.quimicos ? `<div class="q">Químicos: ${esc(x.quimicos)}</div>` : ''}
+      ${x.nota ? `<p>${esc(x.nota)}</p>` : ''}
+      ${x.responsable ? `<div class="q">${esc(x.responsable)}</div>` : ''}
+    </div></li>`;
+  }).join('');
+  graficas();
+};
+
+function graf(svg, k, min, max, lo, hi) {
+  const W = svg.clientWidth, Hh = svg.clientHeight; if (!W) return;
+  const d = (window.__alberca || []).filter(x => x[k] != null).slice(0, 20).reverse();
+  const L = 32, R = 22, T = 10, B = 22;
+  const x = i => L + (d.length < 2 ? (W - L - R) / 2 : i * (W - L - R) / (d.length - 1));
+  const y = v => T + (1 - (Math.min(max, Math.max(min, v)) - min) / (max - min)) * (Hh - T - B);
+  let s = `<rect x="${L}" y="${y(hi)}" width="${W - L - R}" height="${y(lo) - y(hi)}" fill="#047857" opacity=".12" rx="4"/>`;
+  for (const v of [min, lo, hi, max]) s += `<text x="${L - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="#6B7280">${v}</text>`;
+  if (!d.length) s += `<text x="${W / 2}" y="${Hh / 2}" font-size="13" text-anchor="middle" fill="#6B7280">Sin mediciones aún</text>`;
+  else {
+    s += `<polyline fill="none" stroke="#1847CC" stroke-width="2.5" stroke-linejoin="round" points="${d.map((p, i) => x(i) + ',' + y(n(p[k]))).join(' ')}"/>`;
+    const col = { ok: '#047857', warn: '#B45309', bad: '#B91C1C' };
+    s += d.map((p, i) => `<circle cx="${x(i)}" cy="${y(n(p[k]))}" r="4.5" fill="${col[nivel(k, n(p[k]))] || '#1847CC'}" stroke="#fff" stroke-width="1.5"><title>${esc(fLarga(p.fecha))}: ${esc(n(p[k]))}</title></circle>`).join('');
+    const paso = Math.max(1, Math.ceil(d.length / Math.max(1, Math.floor((W - L) / 58))));
+    s += d.map((p, i) => i % paso === 0 || i === d.length - 1 ? `<text x="${x(i)}" y="${Hh - 5}" font-size="11" text-anchor="middle" fill="#6B7280">${esc(fCorta(p.fecha))}</text>` : '').join('');
+  }
+  svg.innerHTML = s;
+}
+function graficas() { graf($('g-cloro'), 'cloro', 0, 5, 1, 3); graf($('g-ph'), 'ph', 6.8, 8.2, 7.2, 7.8); }
+const roG = new ResizeObserver(graficas); roG.observe($('g-cloro')); roG.observe($('g-ph'));
+
+/* Carga: avances.js pide los datos; la misma respuesta trae la bitácora de la alberca. */
+if (MZ && window.EchoAvances) {
+  EchoAvances.cargar().then(() => { if (!window.__alberca) { $('al-cuando').textContent = 'No pudimos cargar la información. Revisa tu conexión y recarga la página.'; $('al-hist').innerHTML = ''; } });
+}
+}
+</script>
+</body>
+</html>
