@@ -122,19 +122,21 @@ footer{max-width:900px;margin:0 auto;padding:0 16px 40px;font-size:12.5px;color:
       <div class="med" id="m-ph"><span>pH</span><b>—</b><i></i></div>
       <div class="med" id="m-temp"><span>Temperatura</span><b>—</b><i></i></div>
     </div>
-    <div class="graficas">
-      <div class="card"><h3>Cloro libre (ppm)</h3><div class="sub">Franja verde: rango ideal, de 1 a 3 ppm</div><svg id="g-cloro" role="img" aria-label="Gráfica de cloro libre de las últimas mediciones"></svg></div>
-      <div class="card"><h3>pH</h3><div class="sub">Franja verde: rango ideal, de 7.2 a 7.8</div><svg id="g-ph" role="img" aria-label="Gráfica de pH de las últimas mediciones"></svg></div>
-    </div>
     <div class="card">
-      <h3>Visitas a la alberca</h3>
-      <div class="sub">Según el registro de la alberquera. No mostramos nombres ni departamentos.</div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
+        <h3>Visitas a la alberca</h3>
+        <div class="modo" role="group" aria-label="Ver visitas" style="margin:0"><button type="button" id="vm-dia" aria-pressed="true">Por día</button><button type="button" id="vm-sem" aria-pressed="false">Por semana</button></div>
+      </div>
+      <div class="sub" style="margin-top:4px">Según el registro de la alberquera. No mostramos nombres ni departamentos.</div>
       <div class="vk"><div><b id="vk-p">—</b><span>personas en 30 días</span></div><div><b id="vk-d">—</b><span>días con visitas</span></div><div><b id="vk-h">—</b><span>hora más concurrida</span></div></div>
       <div class="sub" style="font-weight:600">Personas por hora de entrada</div>
       <div class="horas" id="v-horas" aria-label="Personas por hora de entrada, de 7 a 22 horas" role="img"></div>
       <div class="hlbl" id="v-hlbl"></div>
-      <div class="modo" role="group" aria-label="Ver visitas"><button type="button" id="vm-dia" aria-pressed="true">Por día</button><button type="button" id="vm-sem" aria-pressed="false">Por semana</button></div>
-      <div id="v-dias" style="margin-top:6px"></div>
+      <div id="v-dias" style="margin-top:10px"></div>
+    </div>
+    <div class="graficas">
+      <div class="card"><h3>Cloro libre (ppm)</h3><div class="sub">Franja verde: rango ideal, de 1 a 3 ppm</div><svg id="g-cloro" role="img" aria-label="Gráfica de cloro libre de las últimas mediciones"></svg></div>
+      <div class="card"><h3>pH</h3><div class="sub">Franja verde: rango ideal, de 7.2 a 7.8</div><svg id="g-ph" role="img" aria-label="Gráfica de pH de las últimas mediciones"></svg></div>
     </div>
     <div class="card">
       <h3 style="margin-bottom:4px">Bitácora de la alberca</h3>

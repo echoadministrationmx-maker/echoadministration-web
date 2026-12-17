@@ -8,7 +8,10 @@
   MENU_CONDOMINIO.splice(j >= 0 ? j + 1 : MENU_CONDOMINIO.length, 0, item);
 })();
 const kpiHtml = (l, v) => `<div class="kpi"><div class="l">${esc(l)}</div><div class="v">${v}</div></div>`;
-const VA = { desde: '', hasta: '', q: '', tipo: '', d: null };
+const VA = { desde: '', hasta: '', q: '', tipo: '', d: null, agrupar: 'dia' };
+// Semana de lunes a domingo a la que pertenece una fecha AAAA-MM-DD.
+const vaLunes = f => { const d = new Date(String(f).slice(0, 10) + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toLocaleDateString('sv-SE'); };
+const vaRango = ini => { const a = new Date(ini + 'T12:00:00'), b = new Date(a); b.setDate(b.getDate() + 6); const o = { day: 'numeric', month: 'short' }; return `${a.toLocaleDateString('es-MX', o)} – ${b.toLocaleDateString('es-MX', o)}`; };
 const fechaISO = d => d.toLocaleDateString('sv-SE', { timeZone: 'America/Cancun' });
 const horaCorta = s => s ? new Date(String(s).replace(' ', 'T')).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }) : '—';
 const fechaHoraCorta = s => s ? new Date(String(s).replace(' ', 'T')).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' }) : '—';
@@ -63,7 +66,11 @@ function pintarPendienteM77(k) {
 function pintarVisitas() {
   const d = VA.d, r = d.resumen || {}, q = VA.q.trim().toLowerCase();
   const vis = (d.visitas || []).filter(v => (!VA.tipo || v.tipo === VA.tipo) && (!q || `${v.ident} ${v.nombre || ''} ${v.chip || ''}`.toLowerCase().includes(q)));
-  const maxDia = Math.max(1, ...(d.por_dia || []).map(x => x.personas));
+  const semanas = [];
+  (d.por_dia || []).forEach(x => { const k = vaLunes(x.fecha); let w = semanas.find(s => s.ini === k); if (!w) semanas.push(w = { ini: k, visitas: 0, personas: 0, dias: 0, mejor: null });
+    w.visitas += Number(x.visitas || 0); w.personas += Number(x.personas || 0); if (x.visitas) w.dias++; if (!w.mejor || x.personas > w.mejor.personas) w.mejor = x; });
+  const serie = VA.agrupar === 'semana' ? semanas.map(w => ({ fecha: w.ini, visitas: w.visitas, personas: w.personas, et: 'Semana ' + vaRango(w.ini) })) : (d.por_dia || []).map(x => ({ ...x, et: fechaHoraCorta(x.fecha) }));
+  const maxDia = Math.max(1, ...serie.map(x => x.personas));
   const maxHora = Math.max(1, ...(d.por_hora || []).map(x => x.visitas));
   const atajo = (dias, txt) => `<button type="button" class="${VA.dias === dias ? 'on' : ''}" data-dias="${dias}">${txt}</button>`;
   const link = '/alberca/manzana-' + String(condominioActivo.codigo || '').replace(/\D/g, '');
@@ -84,9 +91,13 @@ function pintarVisitas() {
     ${(r.visitas || 0) === 0 ? `<div class="card"><div class="empty"><div class="e">🏊</div><div class="t">Sin visitas en este periodo</div>
         <p class="sub">Cuando las alberqueras registren entradas aparecerán aquí con gráficas por día y por hora.</p></div></div>` : `
     <div class="grid g2">
-      <div class="card"><h3>Personas por día</h3><div style="display:flex;align-items:flex-end;gap:2px;height:120px;margin-top:12px">
-        ${(d.por_dia || []).map(x => `<div title="${fechaHoraCorta(x.fecha)}: ${x.visitas} visitas, ${x.personas} personas" style="flex:1;min-width:3px;background:${x.personas ? 'var(--blue)' : 'var(--mid)'};border-radius:3px 3px 0 0;height:${Math.max(3, Math.round(x.personas / maxDia * 100))}%"></div>`).join('')}
-      </div><div class="sub" style="display:flex;justify-content:space-between;margin-top:6px"><span>${fecha(d.desde)}</span><span>${fecha(d.hasta)}</span></div></div>
+      <div class="card"><div class="chead" style="margin:0;gap:8px"><h3 style="flex:1">Personas por ${VA.agrupar === 'semana' ? 'semana' : 'día'}</h3>
+        <div class="seg" id="vaAgrupar" style="margin:0"><button type="button" class="${VA.agrupar === 'dia' ? 'on' : ''}" data-agrupar="dia">Por día</button><button type="button" class="${VA.agrupar === 'semana' ? 'on' : ''}" data-agrupar="semana">Por semana</button></div></div>
+        <div style="display:flex;align-items:flex-end;gap:${VA.agrupar === 'semana' ? 8 : 2}px;height:120px;margin-top:12px">
+        ${serie.map(x => `<div title="${esc(x.et)}: ${x.visitas} visitas, ${x.personas} personas" style="flex:1;min-width:3px;background:${x.personas ? 'var(--blue)' : 'var(--mid)'};border-radius:3px 3px 0 0;height:${Math.max(3, Math.round(x.personas / maxDia * 100))}%"></div>`).join('')}
+      </div><div class="sub" style="display:flex;justify-content:space-between;margin-top:6px"><span>${fecha(d.desde)}</span><span>${fecha(d.hasta)}</span></div>
+      ${VA.agrupar === 'semana' ? `<div style="margin-top:12px">${semanas.slice().reverse().map(w => `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--silver);font-size:.86rem">
+          <b style="flex:1">${esc(vaRango(w.ini))}</b><span class="sub" style="margin:0">${w.visitas} visitas · ${w.dias} días${w.mejor && w.mejor.personas ? ' · más lleno ' + esc(fechaHoraCorta(w.mejor.fecha)) : ''}</span><b>${w.personas} pers.</b></div>`).join('')}</div>` : ''}</div>
       <div class="card"><h3>Horas con más gente</h3>${(d.por_hora || []).filter(x => x.visitas).map(x => `<div style="display:flex;align-items:center;gap:8px;margin:5px 0"><span class="mono" style="width:48px;font-size:.8rem">${x.hora}:00</span>
         <div style="flex:1;height:9px;background:var(--mid);border-radius:99px;overflow:hidden"><span style="display:block;height:100%;width:${Math.round(x.visitas / maxHora * 100)}%;background:var(--blue)"></span></div><b style="width:28px;text-align:right">${x.visitas}</b></div>`).join('') || '<div class="sub">—</div>'}</div>
     </div>
@@ -104,6 +115,7 @@ function pintarVisitas() {
     </div>`;
   const recargar = () => { VA.desde = $('vaDesde').value || VA.desde; VA.hasta = $('vaHasta').value || VA.hasta; VA.dias = null; render(); };
   $('vaDesde').onchange = recargar; $('vaHasta').onchange = recargar;
+  $('vista').querySelectorAll('[data-agrupar]').forEach(b => b.onclick = () => { VA.agrupar = b.dataset.agrupar; pintarVisitas(); });
   $('vaAtajos').querySelectorAll('[data-dias]').forEach(b => b.onclick = () => {
     const n = Number(b.dataset.dias), h = new Date(); VA.dias = n; VA.hasta = fechaISO(h); VA.desde = fechaISO(new Date(h.getTime() - n * 864e5)); render();
   });
