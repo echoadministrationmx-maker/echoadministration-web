@@ -66,6 +66,15 @@ footer{max-width:900px;margin:0 auto;padding:0 16px 40px;font-size:12.5px;color:
 .horas i{display:block;background:var(--aqua);border-radius:4px 4px 0 0;min-height:2px}
 .horas i.cero{background:var(--border)}
 .hlbl{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;font-size:10.5px;color:var(--muted);text-align:center;margin-top:4px}
+.modo{display:inline-flex;background:var(--bg);border-radius:10px;padding:3px;margin-top:14px}
+.modo button{border:0;background:none;border-radius:8px;padding:8px 14px;font-weight:700;font-size:13px;color:var(--muted);min-height:36px}
+.modo button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px #0000001a}
+.sem-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-top:1px solid var(--border)}
+.sem-row b{color:var(--ink);font-size:14px}
+.sem-row .n{font-weight:800;color:var(--ink);text-align:right}
+.sem-row .bar{grid-column:1/-1;height:8px;background:var(--bg);border-radius:8px;overflow:hidden}
+.sem-row .bar i{display:block;height:100%;background:var(--aqua);border-radius:8px}
+.sem-row small{grid-column:1/-1;color:var(--muted);font-size:12.5px}
 .vdia{border-top:1px solid var(--border);padding:12px 0}
 .vdia>summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;min-height:36px}
 .vdia>summary::-webkit-details-marker{display:none}
@@ -119,12 +128,13 @@ footer{max-width:900px;margin:0 auto;padding:0 16px 40px;font-size:12.5px;color:
     </div>
     <div class="card">
       <h3>Visitas a la alberca</h3>
-      <div class="sub">Últimos 30 días, según el registro de la alberquera. No mostramos nombres ni departamentos.</div>
-      <div class="vk"><div><b id="vk-p">—</b><span>personas</span></div><div><b id="vk-d">—</b><span>días con visitas</span></div><div><b id="vk-h">—</b><span>hora más concurrida</span></div></div>
+      <div class="sub">Según el registro de la alberquera. No mostramos nombres ni departamentos.</div>
+      <div class="vk"><div><b id="vk-p">—</b><span>personas en 30 días</span></div><div><b id="vk-d">—</b><span>días con visitas</span></div><div><b id="vk-h">—</b><span>hora más concurrida</span></div></div>
       <div class="sub" style="font-weight:600">Personas por hora de entrada</div>
       <div class="horas" id="v-horas" aria-label="Personas por hora de entrada, de 7 a 22 horas" role="img"></div>
       <div class="hlbl" id="v-hlbl"></div>
-      <div id="v-dias" style="margin-top:12px"></div>
+      <div class="modo" role="group" aria-label="Ver visitas"><button type="button" id="vm-dia" aria-pressed="true">Por día</button><button type="button" id="vm-sem" aria-pressed="false">Por semana</button></div>
+      <div id="v-dias" style="margin-top:6px"></div>
     </div>
     <div class="card">
       <h3 style="margin-bottom:4px">Bitácora de la alberca</h3>
@@ -145,7 +155,7 @@ const URL = SUPABASE_URL + '/rest/v1';
 const KEY = 'sb_publishable_Gscgjva4RQkFZfwANPpueg_rKfWJ_nU';
 const H = { 'apikey': KEY, 'Authorization': 'Bearer ' + KEY, 'Content-Type': 'application/json', 'Accept': 'application/json' };
 // /avances/manzana-77 → M77. Solo responden las manzanas con avances públicos activados en la base.
-const MANZANAS = { 'manzana-77': { codigo: 'M77', nombre: 'Manzana 77' } };
+const MANZANAS = { 'manzana-77': { codigo: 'M77', nombre: 'Manzana 77' }, 'manzana-80': { codigo: 'M80', nombre: 'Manzana 80' } };
 const ruta = location.pathname.replace(/\/+$/, '').split('/').pop();
 const MZ = MANZANAS[ruta] || null;
 let sesionUser = null, sesionPass = null;
@@ -226,25 +236,49 @@ window.pintarAlberca = function () {
   graficas();
 };
 
+let modoVis = 'dia';
 window.pintarAccesos = function () {
   const A = window.__accesos;
   if (!A) return;
-  const H0 = 7, H1 = 22, hs = A.horas || {};
+  const D = A.dias || [];
+  const hace30 = dias => dias < 30;
+  const D30 = D.filter(d => hace30(dias(d.fecha)));
+  const H0 = 7, H1 = 22, hs = {};
+  D30.forEach(d => (d.entradas || []).forEach(e => { const h = Number(String(e.entrada).slice(0, 2)); hs[h] = (hs[h] || 0) + Number(e.personas); }));
   const vals = []; for (let h = H0; h <= H1; h++) vals.push(Number(hs[h] || 0));
   const max = Math.max(1, ...vals);
   const top = Object.entries(hs).sort((a, b) => b[1] - a[1])[0];
-  $('vk-p').textContent = Number(A.personas || 0);
-  $('vk-d').textContent = (A.dias || []).length;
+  $('vk-p').textContent = D30.reduce((s, d) => s + Number(d.personas), 0);
+  $('vk-d').textContent = D30.length;
   $('vk-h').textContent = top ? `${top[0]}:00` : '—';
   $('v-horas').innerHTML = vals.map((v, i) => `<i class="${v ? '' : 'cero'}" style="height:${Math.max(2, v / max * 100)}%" title="${H0 + i}:00 · ${v} personas"></i>`).join('');
   $('v-hlbl').innerHTML = vals.map((v, i) => `<span>${(H0 + i) % 3 === 1 ? H0 + i : ''}</span>`).join('');
-  const D = A.dias || [];
-  $('v-dias').innerHTML = D.length ? D.map((d, i) => `<details class="vdia"${i === 0 ? ' open' : ''}>
+  $('vm-dia').setAttribute('aria-pressed', String(modoVis === 'dia'));
+  $('vm-sem').setAttribute('aria-pressed', String(modoVis === 'sem'));
+  if (!D.length) { $('v-dias').innerHTML = '<p class="sub" style="padding-top:12px">Sin visitas registradas en las últimas 8 semanas.</p>'; return; }
+  if (modoVis === 'sem') {
+    // Semanas de lunes a domingo, las últimas 8, incluidas las que no tuvieron visitas.
+    const lunes = f => { const d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toLocaleDateString('sv-SE'); };
+    const hoy = hoyMx(), sem = [];
+    let l = lunes(hoy);
+    for (let k = 0; k < 8; k++) { sem.push({ ini: l, personas: 0, visitas: 0, dias: 0, mejor: null }); const d = new Date(l + 'T12:00:00'); d.setDate(d.getDate() - 7); l = d.toLocaleDateString('sv-SE'); }
+    D.forEach(d => { const w = sem.find(x => x.ini === lunes(d.fecha)); if (!w) return; w.personas += Number(d.personas); w.visitas += Number(d.visitas); w.dias++; if (!w.mejor || Number(d.personas) > Number(w.mejor.personas)) w.mejor = d; });
+    const mx = Math.max(1, ...sem.map(w => w.personas));
+    const rango = ini => { const a = new Date(ini + 'T12:00:00'), b = new Date(a); b.setDate(b.getDate() + 6); const o = { day: 'numeric', month: 'short' }; return `${a.toLocaleDateString('es-MX', o)} – ${b.toLocaleDateString('es-MX', o)}`; };
+    $('v-dias').innerHTML = sem.map((w, k) => `<div class="sem-row"><b>${k === 0 ? 'Esta semana' : k === 1 ? 'Semana pasada' : 'Semana del ' + esc(rango(w.ini))}${k < 2 ? ` <span class="sub" style="font-weight:500">· ${esc(rango(w.ini))}</span>` : ''}</b>
+      <span class="n">${w.personas} ${w.personas === 1 ? 'persona' : 'personas'}</span>
+      <div class="bar"><i style="width:${w.personas / mx * 100}%"></i></div>
+      <small>${w.visitas ? `${w.visitas} ${w.visitas === 1 ? 'visita' : 'visitas'} en ${w.dias} ${w.dias === 1 ? 'día' : 'días'} · Día más lleno: ${esc(fLarga(w.mejor.fecha).split(',')[0])} (${Number(w.mejor.personas)})` : 'Sin visitas'}</small></div>`).join('');
+    return;
+  }
+  $('v-dias').innerHTML = D.slice(0, 30).map((d, i) => `<details class="vdia"${i === 0 ? ' open' : ''}>
     <summary><b>${esc(fLarga(d.fecha))}</b><span>${Number(d.personas)} ${Number(d.personas) === 1 ? 'persona' : 'personas'}</span></summary>
     ${(d.entradas || []).map(e => `<div class="ent"><b>${esc(e.entrada)} – ${e.salida ? esc(e.salida) : '<em>sin salida</em>'}</b>
       <div>${Number(e.personas)} ${Number(e.personas) === 1 ? 'persona' : 'personas'} · ${esc(e.tipo)}${e.minutos != null && e.minutos > 0 ? ` <em>· ${e.minutos >= 60 ? Math.floor(e.minutos / 60) + ' h ' + (e.minutos % 60) + ' min' : e.minutos + ' min'}</em>` : ''}</div></div>`).join('')}
-  </details>`).join('') : '<p class="sub">Sin visitas registradas en los últimos 30 días.</p>';
+  </details>`).join('');
 };
+$('vm-dia').onclick = () => { modoVis = 'dia'; pintarAccesos(); };
+$('vm-sem').onclick = () => { modoVis = 'sem'; pintarAccesos(); };
 
 function graf(svg, k, min, max, lo, hi) {
   const W = svg.clientWidth, Hh = svg.clientHeight; if (!W) return;

@@ -11,7 +11,8 @@
 
 const AM_TAREAS = ['Aspirado', 'Cepillado', 'Skimmers', 'Retrolavado', 'Retiro de hojas', 'Nivel de agua', 'Bomba revisada'];
 const AM_RANGO = { cloro: [1, 3, .5, 5], ph: [7.2, 7.8, 7.0, 8.0] };
-const AM_PUBLICA = { M77: 'manzana-77' };
+const AM_PUBLICA = { M77: 'manzana-77', M80: 'manzana-80' };
+const AM_ALBERCA = { M80: 'manzana-80', M60: 'manzana-60', M77: 'manzana-77' };
 const amNivel = (k, v) => { if (v == null || v === '' || isNaN(v)) return ''; v = Number(v); const [lo, hi, blo, bhi] = AM_RANGO[k]; return v >= lo && v <= hi ? 'ok' : v >= blo && v <= bhi ? 'amb' : 'warn'; };
 const amHoy = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Cancun' });
 const amHora = () => new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Cancun', hour: '2-digit', minute: '2-digit' });
@@ -40,16 +41,43 @@ render = async function () {
   const cond = condominioActivo;
   loading();
   try {
-    const d = await rpc('pg_operaciones_alberca_mediciones', { ...C, p_condominio: cond.id });
+    const [d, u] = await Promise.all([rpc('pg_operaciones_alberca_mediciones', { ...C, p_condominio: cond.id }),
+      rpc('pg_operaciones_alberquera', { ...C, p_condominio: cond.id }).catch(() => null)]);
     if (!d || !d.ok) throw new Error(d?.error || 'No se pudo cargar.');
     if (cond !== condominioActivo || V !== 'alberca-agua') return;
     amPintar(cond, d);
+    if (u?.ok) amUsuario(cond, u);
   } catch (e) {
     if (cond !== condominioActivo || V !== 'alberca-agua') return;
     $('vista').innerHTML = `<div class="empty"><div class="e">⚠️</div><div class="t">No se pudo cargar esta sección</div>
       <div style="margin-top:6px">${esc(e.message || e)}</div><button class="btn gh" style="margin-top:12px" onclick="render()">Reintentar</button></div>`;
   }
 };
+
+/* Acceso de la alberquera: usuario y contraseña de /alberca/<manzana>. La contraseña la escribe el admin. */
+function amUsuario(cond, u) {
+  const ruta = AM_ALBERCA[cond.codigo]; if (!ruta) return;
+  const link = `${location.origin}/alberca/${ruta}`;
+  const caja = document.createElement('div'); caja.className = 'card'; caja.id = 'amAcceso';
+  caja.innerHTML = `<div class="chead"><h2>Acceso de la alberquera</h2>${u.usuario ? `<span class="pill p-ok">Usuario: ${esc(u.usuario)}</span>` : '<span class="pill p-amb">Sin usuario</span>'}</div>
+    <p class="sub" style="margin-bottom:12px">Entra en <a href="${esc(link)}" target="_blank" rel="noopener">${esc(link.replace(/^https?:\/\//, ''))}</a> para registrar visitas y el cloro y pH. Si cambias la contraseña, la sesión anterior deja de servir.</p>
+    <form id="amAccForm" class="grid g3" autocomplete="off">
+      <div><label for="amAccU">Usuario</label><input id="amAccU" value="${esc(u.usuario || '')}" maxlength="30" autocapitalize="none" spellcheck="false" required></div>
+      <div><label for="amAccP">Contraseña nueva</label><input id="amAccP" type="password" autocomplete="new-password" minlength="6" maxlength="64" placeholder="${u.usuario ? 'Déjala vacía para no cambiarla' : 'Mínimo 6 caracteres'}"></div>
+      <div style="display:flex;align-items:end"><button class="btn wide" id="amAccG">Guardar acceso</button></div>
+    </form>`;
+  const vista = $('vista'); vista.insertBefore(caja, vista.children[1] || null);
+  $('amAccForm').onsubmit = async e => {
+    e.preventDefault(); const b = $('amAccG'); b.disabled = true;
+    try {
+      const r = await rpc('pg_operaciones_alberquera', { ...C, p_condominio: cond.id, p_cambio: { usuario: $('amAccU').value.trim(), clave: $('amAccP').value } });
+      if (!r?.ok) throw new Error(r?.error || 'No se pudo guardar.');
+      $('amAccP').value = ''; toast('Acceso de la alberquera actualizado', 'good');
+      caja.querySelector('.pill').className = 'pill p-ok'; caja.querySelector('.pill').textContent = 'Usuario: ' + r.usuario;
+    } catch (err) { toast(err.message || 'No se pudo guardar', 'err'); }
+    b.disabled = false;
+  };
+}
 
 function amPintar(cond, d) {
   const L = d.mediciones || [];

@@ -88,6 +88,10 @@
     {
       "source": "/avances/manzana-77",
       "destination": "/avances"
+    },
+    {
+      "source": "/avances/manzana-80",
+      "destination": "/avances"
     }
   ],
   "headers": [
