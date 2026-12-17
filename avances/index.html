@@ -58,6 +58,24 @@ footer{max-width:900px;margin:0 auto;padding:0 16px 40px;font-size:12.5px;color:
 .v.ok{background:var(--okbg);color:var(--ok)}.v.warn{background:var(--ambbg);color:var(--amb)}.v.bad{background:var(--badbg);color:var(--bad)}
 .hist p{font-size:13.5px;margin-top:6px;color:var(--body);overflow-wrap:anywhere}
 .hist .q{color:var(--muted);font-size:12.5px;margin-top:4px}
+.vk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 14px}
+.vk div{background:var(--bg);border-radius:12px;padding:10px 12px}
+.vk b{display:block;font-size:22px;font-weight:800;color:var(--ink);letter-spacing:-.02em;line-height:1.15}
+.vk span{font-size:12px;color:var(--muted)}
+.horas{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;align-items:end;height:90px;margin-top:6px}
+.horas i{display:block;background:var(--aqua);border-radius:4px 4px 0 0;min-height:2px}
+.horas i.cero{background:var(--border)}
+.hlbl{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;font-size:10.5px;color:var(--muted);text-align:center;margin-top:4px}
+.vdia{border-top:1px solid var(--border);padding:12px 0}
+.vdia>summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;min-height:36px}
+.vdia>summary::-webkit-details-marker{display:none}
+.vdia>summary b{color:var(--ink);font-size:14px;flex:1}
+.vdia>summary span{font-size:12.5px;font-weight:700;color:var(--aqua);background:#E6F6FB;border-radius:999px;padding:3px 10px}
+.vdia>summary::after{content:'›';color:var(--muted);font-size:18px;transition:transform .2s}
+.vdia[open]>summary::after{transform:rotate(90deg)}
+.ent{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding:8px 0 0;font-size:13.5px}
+.ent b{color:var(--ink);font-variant-numeric:tabular-nums}
+.ent em{font-style:normal;color:var(--muted)}
 .rangos{font-size:13px;color:var(--muted);line-height:1.6}
 .rangos b{color:var(--ink)}
 .vacio{text-align:center;padding:40px 16px;color:var(--muted);background:#fff;border:1px dashed var(--border);border-radius:16px}
@@ -100,6 +118,15 @@ footer{max-width:900px;margin:0 auto;padding:0 16px 40px;font-size:12.5px;color:
       <div class="card"><h3>pH</h3><div class="sub">Franja verde: rango ideal, de 7.2 a 7.8</div><svg id="g-ph" role="img" aria-label="Gráfica de pH de las últimas mediciones"></svg></div>
     </div>
     <div class="card">
+      <h3>Visitas a la alberca</h3>
+      <div class="sub">Últimos 30 días, según el registro de la alberquera. No mostramos nombres ni departamentos.</div>
+      <div class="vk"><div><b id="vk-p">—</b><span>personas</span></div><div><b id="vk-d">—</b><span>días con visitas</span></div><div><b id="vk-h">—</b><span>hora más concurrida</span></div></div>
+      <div class="sub" style="font-weight:600">Personas por hora de entrada</div>
+      <div class="horas" id="v-horas" aria-label="Personas por hora de entrada, de 7 a 22 horas" role="img"></div>
+      <div class="hlbl" id="v-hlbl"></div>
+      <div id="v-dias" style="margin-top:12px"></div>
+    </div>
+    <div class="card">
       <h3 style="margin-bottom:4px">Bitácora de la alberca</h3>
       <ul class="hist" id="al-hist"><li><span class="sub">Cargando…</span></li></ul>
     </div>
@@ -123,7 +150,7 @@ const ruta = location.pathname.replace(/\/+$/, '').split('/').pop();
 const MZ = MANZANAS[ruta] || null;
 let sesionUser = null, sesionPass = null;
 function go() {}
-window.ECHO_AVANCES_PUBLICO = MZ ? { ...MZ, alRecibir: d => { window.__alberca = d.alberca || []; pintarAlberca(); } } : null;
+window.ECHO_AVANCES_PUBLICO = MZ ? { ...MZ, alRecibir: d => { window.__alberca = d.alberca || []; window.__accesos = d.accesos || null; pintarAlberca(); pintarAccesos(); } } : null;
 </script>
 <script src="/portal/avances.js?v=20261216"></script>
 <script>
@@ -167,7 +194,7 @@ window.pintarAlberca = function () {
   const u = L.find(x => x.cloro != null || x.ph != null) || L[0];
   if (!u) {
     $('al-cuando').textContent = 'Todavía no hay mediciones registradas.';
-    $('al-hist').innerHTML = '<li><span class="sub">En cuanto el equipo registre la primera medición, aparecerá aquí.</span></li>';
+    $('al-hist').innerHTML = '<li style="display:block"><span class="sub">En cuanto el equipo registre la primera medición, aparecerá aquí.</span></li>';
     graficas(); return;
   }
   const g = [nivel('cloro', n(u.cloro)), nivel('ph', n(u.ph))].filter(Boolean);
@@ -197,6 +224,26 @@ window.pintarAlberca = function () {
     </div></li>`;
   }).join('');
   graficas();
+};
+
+window.pintarAccesos = function () {
+  const A = window.__accesos;
+  if (!A) return;
+  const H0 = 7, H1 = 22, hs = A.horas || {};
+  const vals = []; for (let h = H0; h <= H1; h++) vals.push(Number(hs[h] || 0));
+  const max = Math.max(1, ...vals);
+  const top = Object.entries(hs).sort((a, b) => b[1] - a[1])[0];
+  $('vk-p').textContent = Number(A.personas || 0);
+  $('vk-d').textContent = (A.dias || []).length;
+  $('vk-h').textContent = top ? `${top[0]}:00` : '—';
+  $('v-horas').innerHTML = vals.map((v, i) => `<i class="${v ? '' : 'cero'}" style="height:${Math.max(2, v / max * 100)}%" title="${H0 + i}:00 · ${v} personas"></i>`).join('');
+  $('v-hlbl').innerHTML = vals.map((v, i) => `<span>${(H0 + i) % 3 === 1 ? H0 + i : ''}</span>`).join('');
+  const D = A.dias || [];
+  $('v-dias').innerHTML = D.length ? D.map((d, i) => `<details class="vdia"${i === 0 ? ' open' : ''}>
+    <summary><b>${esc(fLarga(d.fecha))}</b><span>${Number(d.personas)} ${Number(d.personas) === 1 ? 'persona' : 'personas'}</span></summary>
+    ${(d.entradas || []).map(e => `<div class="ent"><b>${esc(e.entrada)} – ${e.salida ? esc(e.salida) : '<em>sin salida</em>'}</b>
+      <div>${Number(e.personas)} ${Number(e.personas) === 1 ? 'persona' : 'personas'} · ${esc(e.tipo)}${e.minutos != null && e.minutos > 0 ? ` <em>· ${e.minutos >= 60 ? Math.floor(e.minutos / 60) + ' h ' + (e.minutos % 60) + ' min' : e.minutos + ' min'}</em>` : ''}</div></div>`).join('')}
+  </details>`).join('') : '<p class="sub">Sin visitas registradas en los últimos 30 días.</p>';
 };
 
 function graf(svg, k, min, max, lo, hi) {

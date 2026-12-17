@@ -113,6 +113,23 @@
   .resumen-ed div{flex:1;background:#fff;border:1px solid var(--mid);border-radius:12px;padding:10px;text-align:center;font-size:.78rem;color:#6a7382;font-weight:600}
   .resumen-ed b{display:block;font-family:'Bricolage Grotesque';font-size:1.3rem;color:var(--ink)}
   .empty .e{font-size:2.4rem}
+  /* Cloro y pH */
+  .mm{display:flex;align-items:center;gap:10px}
+  .mm button{width:52px;height:52px;border-radius:50%;border:2px solid var(--mid);background:#fff;font-size:1.5rem;font-weight:700;color:var(--blue);cursor:pointer;flex:none;font-family:inherit}
+  .mm input{text-align:center;font-family:'Bricolage Grotesque';font-weight:800;font-size:1.9rem;padding:8px;min-width:0}
+  .lect{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media(max-width:420px){.lect{grid-template-columns:1fr}}
+  .lect .card{margin:0}
+  .sem{display:block;text-align:center;font-size:.8rem;font-weight:800;margin-top:8px;min-height:1.2em}
+  .sem.ok{color:var(--ok)}.sem.amb{color:var(--amber)}.sem.warn{color:var(--warn)}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chips .op{font-family:'DM Sans';font-size:.88rem;font-weight:700;padding:11px 13px}
+  .med-row{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--silver)}
+  .med-row:last-child{border-bottom:0}
+  .med-row .f{min-width:64px;font-weight:800;font-family:'Bricolage Grotesque'}
+  .med-row .f small{display:block;font-family:'DM Sans';font-weight:500;color:#6a7382;font-size:.78rem}
+  .med-row .b{flex:1;min-width:0;font-size:.85rem;color:#485061}
+  .med-row .badge{display:inline-block;margin:0 4px 4px 0}
 </style>
 </head>
 <body>
@@ -148,6 +165,7 @@
       <button class="accion" id="aVisita"><span class="ai">🏊</span><span><b>Registrar visita</b><small>Anota quién entra a la alberca</small></span><span class="fl">›</span></button>
       <button class="accion alt hidden" id="aHoy"><span class="ai">📋</span><span><b>Visitas de hoy</b><small>Quién entró y quién sigue dentro</small></span><span class="fl">›</span></button>
       <button class="accion alt" id="aDepa"><span class="ai">🔎</span><span><b>Buscar depa</b><small>Ver si está al corriente o es deudor</small></span><span class="fl">›</span></button>
+      <button class="accion alt" id="aAgua"><span class="ai">💧</span><span><b>Cloro y pH</b><small>Anota cómo está el agua hoy</small></span><span class="fl">›</span></button>
     </div>
 
     <div id="s-visita" class="hidden">
@@ -162,6 +180,31 @@
       <h2 class="tt">Buscar depa</h2>
       <div class="card" id="dSel"></div>
       <div id="dLista"></div>
+    </div>
+
+    <div id="s-agua" class="hidden">
+      <button class="volver" data-inicio>‹ Inicio</button>
+      <h2 class="tt">Cloro y pH</h2>
+      <p style="color:#6a7382;font-size:.86rem;margin:-6px 0 12px">Mide con el kit y anota los números. Se publican en la página de la manzana para que los residentes vean cómo está el agua.</p>
+      <div class="lect">
+        <div class="card"><label for="aCl">Cloro libre (ppm)</label><div class="mm"><button type="button" data-paso="cl" data-d="-1" aria-label="Menos cloro">−</button><input id="aCl" inputmode="decimal" placeholder="—" autocomplete="off"><button type="button" data-paso="cl" data-d="1" aria-label="Más cloro">+</button></div><span class="sem" id="semCl"></span></div>
+        <div class="card"><label for="aPh">pH</label><div class="mm"><button type="button" data-paso="ph" data-d="-1" aria-label="Bajar pH">−</button><input id="aPh" inputmode="decimal" placeholder="—" autocomplete="off"><button type="button" data-paso="ph" data-d="1" aria-label="Subir pH">+</button></div><span class="sem" id="semPh"></span></div>
+      </div>
+      <div class="card" style="margin-top:10px">
+        <div class="seg2" style="grid-template-columns:1fr 1fr;margin-bottom:12px">
+          <div><label for="aAlc">Alcalinidad (opcional)</label><input id="aAlc" inputmode="numeric" placeholder="ppm" autocomplete="off"></div>
+          <div><label for="aTemp">Temperatura (opcional)</label><input id="aTemp" inputmode="decimal" placeholder="°C" autocomplete="off"></div>
+        </div>
+        <label>¿Qué se hizo?</label>
+        <div class="chips" id="aTareas"></div>
+        <div class="campo"><label for="aQuim">Químicos que pusiste</label><input id="aQuim" maxlength="200" placeholder="Ej. 2 kg de cloro granulado" autocomplete="off"></div>
+        <div class="campo"><label for="aNota">Observaciones</label><textarea id="aNota" maxlength="600" rows="2" placeholder="Ej. Agua un poco turbia" style="min-height:70px"></textarea></div>
+      </div>
+      <div class="pie-fijo"><button class="btn g" id="aGuardar">Guardar medición</button></div>
+      <div class="card" style="margin-top:14px">
+        <h3 style="margin:0 0 4px;font-size:1.02rem">Últimas mediciones</h3>
+        <div id="aLista"><div class="empty">Cargando…</div></div>
+      </div>
     </div>
   </div>
 
@@ -253,7 +296,7 @@ function ver(v){
 
 // ---------- INICIO ----------
 function pantalla(s){
-  ['inicio','visita','depas'].forEach(x=>$('s-'+x).classList.toggle('hidden',x!==s));
+  ['inicio','visita','depas','agua'].forEach(x=>$('s-'+x).classList.toggle('hidden',x!==s));
   window.scrollTo(0,0);
 }
 function irInicio(){ pantalla('inicio'); }
@@ -596,10 +639,76 @@ async function demoRpc(fn,a){
     case 'vig_tablero': { const hoy=D.acc; return {ok:true,accesos:hoy,incidencias:D.inc.filter(i=>i.estado!=='resuelta'),
       resumen:{visitas:hoy.length,personas:hoy.reduce((s,x)=>s+1+x.invitados,0),dentro:hoy.filter(x=>!x.hora_salida).reduce((s,x)=>s+1+x.invitados,0),invitados:hoy.reduce((s,x)=>s+x.invitados,0)}}; }
     case 'vig_salida': { const x=D.acc.find(x=>x.id===a.p_id); if(x) x.hora_salida=new Date().toISOString(); return {ok:true}; }
+    case 'vig_mediciones': { D.med=D.med||[{id:1,fecha:new Date(Date.now()-864e5).toLocaleDateString('sv-SE'),hora:'09:30',cloro:2,ph:7.5,tareas:['Aspirado'],responsable:'Usuario demo',mia:false}];
+      if(a.p_cambio&&a.p_cambio.accion==='crear'){const c=a.p_cambio;D.med.unshift({id:Date.now(),fecha:c.fecha,hora:c.hora,cloro:c.cloro===''?null:Number(c.cloro),ph:c.ph===''?null:Number(c.ph),temperatura:c.temperatura===''?null:Number(c.temperatura),tareas:c.tareas,quimicos:c.quimicos||null,nota:c.nota||null,responsable:'Usuario demo',mia:true});}
+      if(a.p_cambio&&a.p_cambio.accion==='eliminar')D.med=D.med.filter(x=>String(x.id)!==String(a.p_cambio.id));
+      return {ok:true,mediciones:D.med}; }
     case 'vig_actualizar_incidencia': { const i=D.inc.find(i=>i.id===a.p_id); if(i){i.estado=a.p_estado; if(a.p_nota) i.respuesta=a.p_nota;} return {ok:true}; }
   }
   return {ok:false};
 }
+
+
+// ---------- CLORO Y PH ----------
+const A_TAREAS=['Aspirado','Cepillado','Skimmers','Retrolavado','Retiro de hojas','Nivel de agua','Bomba revisada'];
+const A_RANGO={cl:[1,3,.5,5,.5,1.5],ph:[7.2,7.8,7,8,.1,7.4]}; // ideal min/max, límite min/max, paso, valor inicial
+const aSel=new Set();
+const aNum=v=>{v=String(v||'').replace(',','.').trim();return v===''||isNaN(v)?null:Number(v);};
+const aNivel=(k,v)=>{if(v==null)return'';const[lo,hi,blo,bhi]=A_RANGO[k];return v>=lo&&v<=hi?'ok':v>=blo&&v<=bhi?'amb':'warn';};
+const A_TXT={ok:'✓ En rango',amb:'Cerca del límite',warn:'Fuera de rango · hay que ajustar'};
+function aSemaforo(){for(const[k,id,s]of[['cl','aCl','semCl'],['ph','aPh','semPh']]){const n=aNivel(k,aNum($(id).value));$(s).className='sem '+n;$(s).textContent=A_TXT[n]||'';}}
+function abrirAgua(){
+  pantalla('agua');
+  ['aCl','aPh','aAlc','aTemp','aQuim','aNota'].forEach(i=>$(i).value='');aSel.clear();
+  $('aTareas').innerHTML=A_TAREAS.map(t=>`<button type="button" class="op" data-t="${esc(t)}">${esc(t)}</button>`).join('');
+  $('aTareas').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const t=b.dataset.t;aSel.has(t)?aSel.delete(t):aSel.add(t);b.classList.toggle('on',aSel.has(t));});
+  aSemaforo(); cargarAgua();
+}
+document.querySelectorAll('[data-paso]').forEach(b=>b.onclick=()=>{
+  const k=b.dataset.paso,inp=$(k==='cl'?'aCl':'aPh'),r=A_RANGO[k],v=aNum(inp.value);
+  const n=v==null?r[5]:Math.max(0,v+Number(b.dataset.d)*r[4]);
+  inp.value=k==='cl'?String(Math.round(n*10)/10):n.toFixed(1); aSemaforo();
+});
+['aCl','aPh'].forEach(i=>$(i).addEventListener('input',aSemaforo));
+async function cargarAgua(d){
+  try{ if(!d) d=await rpc('vig_mediciones',CRED); if(!d||!d.ok) throw 0; pintarAgua(d.mediciones||[]); }
+  catch(e){ $('aLista').innerHTML='<div class="empty">No se pudo cargar. Revisa el internet.</div>'; }
+}
+function pintarAgua(L){
+  if(!L.length){$('aLista').innerHTML='<div class="empty">Todavía no hay mediciones. La primera que guardes aparece aquí.</div>';return;}
+  const b=(k,v,suf)=>v==null?'':`<span class="badge ${({ok:'b-ok',amb:'b-amb',warn:'b-warn'})[aNivel(k,Number(v))]||'b-gris'}">${k==='cl'?'Cloro':'pH'} ${esc(Number(v))}${suf||''}</span>`;
+  $('aLista').innerHTML=L.map(x=>`<div class="med-row">
+    <div class="f">${esc(new Date(x.fecha+'T12:00:00').toLocaleDateString('es-MX',{day:'numeric',month:'short'}))}<small>${esc(x.hora||'')}</small></div>
+    <div class="b">${b('cl',x.cloro,' ppm')}${b('ph',x.ph)}${x.temperatura!=null?`<span class="badge b-gris">${esc(Number(x.temperatura))} °C</span>`:''}
+      ${(x.tareas||[]).length?`<div>✓ ${esc(x.tareas.join(' · '))}</div>`:''}${x.quimicos?`<div>Químicos: ${esc(x.quimicos)}</div>`:''}${x.nota?`<div>${esc(x.nota)}</div>`:''}
+      <div style="color:#94a0b0;font-size:.78rem;margin-top:2px">${esc(x.responsable||'')}</div></div>
+    ${x.mia?`<button class="btn sm ghost" data-aborrar="${Number(x.id)}">Borrar</button>`:''}</div>`).join('');
+  $('aLista').querySelectorAll('[data-aborrar]').forEach(btn=>btn.onclick=async()=>{
+    if(btn.dataset.ok!=='1'){btn.dataset.ok='1';btn.textContent='¿Seguro?';setTimeout(()=>{if(btn.isConnected){btn.dataset.ok='';btn.textContent='Borrar';}},4000);return;}
+    btn.disabled=true;
+    try{const d=await rpc('vig_mediciones',{...CRED,p_cambio:{accion:'eliminar',id:btn.dataset.aborrar}});if(!d||!d.ok)throw new Error(d&&d.error);toast('Borrado','ok');pintarAgua(d.mediciones||[]);}
+    catch(e){toast(e.message||'No se pudo borrar','err');btn.disabled=false;}
+  });
+}
+async function guardarAgua(){
+  const cl=aNum($('aCl').value),ph=aNum($('aPh').value);
+  if(cl==null&&ph==null&&!aSel.size&&!$('aNota').value.trim()){toast('Anota al menos el cloro o el pH','err');return;}
+  if(ph!=null&&(ph<5||ph>9)){toast('El pH debe estar entre 5 y 9','err');return;}
+  if(cl!=null&&cl>20){toast('Revisa el cloro: máximo 20 ppm','err');return;}
+  const b=$('aGuardar');b.disabled=true;b.innerHTML='<span class="spin"></span>';
+  const ahora=new Date(),fecha=ahora.toLocaleDateString('sv-SE',{timeZone:'America/Cancun'}),hr=ahora.toLocaleTimeString('en-GB',{timeZone:'America/Cancun',hour:'2-digit',minute:'2-digit'});
+  try{
+    const d=await rpc('vig_mediciones',{...CRED,p_cambio:{accion:'crear',fecha,hora:hr,cloro:cl==null?'':String(cl),ph:ph==null?'':String(ph),
+      alcalinidad:aNum($('aAlc').value)==null?'':String(Math.round(aNum($('aAlc').value))),temperatura:aNum($('aTemp').value)==null?'':String(Math.round(aNum($('aTemp').value)*10)/10),tareas:[...aSel],quimicos:$('aQuim').value.trim(),nota:$('aNota').value.trim()}});
+    if(!d||!d.ok)throw new Error(d&&d.error);
+    toast('Guardado · ya se ve en la página de la manzana','ok');
+    ['aCl','aPh','aAlc','aTemp','aQuim','aNota'].forEach(i=>$(i).value='');aSel.clear();$('aTareas').querySelectorAll('.on').forEach(x=>x.classList.remove('on'));aSemaforo();
+    pintarAgua(d.mediciones||[]);
+  }catch(e){toast(e.message||'Sin conexión. Intenta otra vez.','err');}
+  b.disabled=false;b.textContent='Guardar medición';
+}
+$('aGuardar').onclick=guardarAgua;
+$('aAgua').onclick=abrirAgua;
 
 // ---------- eventos ----------
 document.getElementById('entrar').onclick=entrar;
