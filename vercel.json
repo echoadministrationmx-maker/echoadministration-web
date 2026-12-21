@@ -103,7 +103,7 @@
     },
     {
       "source": "/presupuesto",
-      "destination": "/servicios/index.html"
+      "destination": "/presupuesto/index.html"
     }
   ],
   "headers": [
