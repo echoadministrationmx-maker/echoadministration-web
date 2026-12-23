@@ -1,10 +1,14 @@
 export const RECEIPTS_FROM =
   "Echo Administración <recibos@echoadministration.com>";
 
-type ReceiptConcept = { c: string; m: number; tipo?: string; convenio_id?: number; numero_pago?: number; total_pagos?: number | null }; 
+type ReceiptConcept = { c: string; m: number; tipo?: string; convenio_id?: number; numero_pago?: number; total_pagos?: number | null; periodo_abono?: string }; 
 
 // Group only explicitly classified, actually applied historical payment rows.
 // Preserve the legacy raw concepts in the database for cancellations and audits.
+function installmentPeriodLabel(periodo?: string): string {
+  if (!periodo || !/^\d{4}-(0[1-9]|1[0-2])$/.test(periodo)) return "";
+  return new Date(periodo + "-01T12:00:00Z").toLocaleDateString("es-MX",{month:"long",year:"numeric",timeZone:"UTC"});
+}
 export function groupPaymentConcepts(concepts: ReceiptConcept[]): ReceiptConcept[] {
   const result: ReceiptConcept[] = [];
   const groups = new Map<string, { row: ReceiptConcept; periods: string[] }>();
@@ -16,7 +20,7 @@ export function groupPaymentConcepts(concepts: ReceiptConcept[]): ReceiptConcept
     const key = String(concept.convenio_id) + ":" + String(concept.numero_pago);
     let group = groups.get(key);
     if (!group) {
-      const row = { ...concept, c: "Abono de convenio · Pago " + concept.numero_pago + (concept.total_pagos ? " de " + concept.total_pagos : ""), m: 0 };
+      const row = { ...concept, c: "Abono de convenio · Pago " + concept.numero_pago + (concept.total_pagos ? " de " + concept.total_pagos : "") + (installmentPeriodLabel(concept.periodo_abono) ? " · " + installmentPeriodLabel(concept.periodo_abono) : ""), m: 0 };
       group = { row, periods: [] };
       groups.set(key, group);
       result.push(row);
@@ -95,3 +99,4 @@ export function buildReceiptEmail(input: ReceiptEmailInput) {
 </td></tr></table></td></tr></table></body></html>`,
   };
 }
+
