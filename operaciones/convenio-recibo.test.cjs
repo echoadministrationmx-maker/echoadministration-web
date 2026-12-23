@@ -2,53 +2,75 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const html=fs.readFileSync(__dirname+'/index.html','utf8');
-const source=html.slice(html.indexOf('function conceptosComprobanteConvenio('),html.indexOf('async function enviarRecibo('));
-const receipt=html.slice(html.indexOf('function abrirRecibo('),html.indexOf('async function zonaPagados('));
-function setup(){
-  const nodes=new Map(), calls=[], opened=[], messages=[];
-  const node=id=>nodes.get(id)||null;
-  function make(id){let n={id,value:'',checked:false,disabled:false,hidden:false,isConnected:true,textContent:'',onclick:null,oninput:null,onchange:null};Object.defineProperty(n,'innerHTML',{get(){return this._html||''},set(str){this._html=str;for(const match of str.matchAll(/id="([^"]+)"/g)){if(!nodes.has(match[1]))make(match[1]);}}});nodes.set(id,n);return n}
-  make('uMail').value='admin-test@example.test';make('reciboZone');make('vista');
-  const c=vm.createContext({console,Intl,Number,String,Math,Array,Map,Promise,
-    $:node,money:n=>'$'+Number(n||0).toLocaleString('es-MX'),
-    esc:t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),
-    C:{p_user:'test',p_password:'test'},D:{},condominioActivo:{codigo:'M80'},V:'convenios',
-    rpc:async(fn,args)=>{calls.push({fn,args});if(fn==='pg_convenios_pago')return {ok:true,convenios:[{id:7,id_residente:12,estado:'activo',abono_mensual:1371}]};if(fn==='pg_emitir_recibo')return {ok:true,folio:9,nombre:'Prueba',ident:'A-101',fecha:'23/12/2026'};throw Error(fn)},
-    toast:(m)=>messages.push(m),abrirRecibo:(...args)=>opened.push(args),enviarRecibo:async()=>true,
-    cerrarSheet(){},vConvenios(){},vPagos(){},ir(){},sheet(){},fecha:s=>s});
-  vm.runInContext(source,c);
-  return {c,node,calls,opened,messages};
-}
-const cv={id:7,id_residente:12,estado:'activo',abono_mensual:1371};
-const args={monto:'1371',numero:'2',pagos:'6',confirmado:true};
-test('ordinary maintenance receipt is unchanged and never adds scheduled amount automatically',()=>{
-  const {c}=setup();const r=c.conceptosComprobanteConvenio([{c:'Cuota Diciembre 2026',m:515}],cv,null);
-  assert.equal(r.total,515);assert.equal(r.conceptos.length,1);assert.equal(r.conceptos[0].c,'Mantenimiento Diciembre 2026');
+const A=require('./convenio-aplicacion.js');
+const cv={id:7,id_residente:12,estado:'activo',fecha_inicio:'2026-08-03',monto_total:13500,abono_mensual:1000};
+const pending=[
+ {id_pago:1,concepto:'Cuota abril 2024',fecha_vencimiento:'2024-04-01',monto:500},
+ {id_pago:2,concepto:'Cuota mayo 2024',fecha_vencimiento:'2024-05-01',monto:500},
+ {id_pago:3,concepto:'Cuota junio 2024',fecha_vencimiento:'2024-06-01',monto:500},
+ {id_pago:4,concepto:'Cuota diciembre 2026',fecha_vencimiento:'2026-12-01',monto:515}
+];
+const data={monto:'1000',numero:'5',pagos:'',confirmado:true};
+test('suggests the oldest exact historical fees, never the current maintenance',()=>{
+ const r=A.suggest([...pending].reverse(),cv,1000);
+ assert.equal(r.exact,true);assert.deepEqual(r.rows.map(p=>p.id_pago),[1,2]);assert.equal(r.total,1000);
+ assert.equal(A.suggest(pending,cv,1027.25).exact,false);
 });
-test('combined receipt has separate persisted payment concept and exact total',()=>{
-  const {c}=setup();const r=c.conceptosComprobanteConvenio([{c:'Cuota Diciembre 2026',m:515}],cv,args);
-  assert.equal(r.total,1886);assert.deepEqual(JSON.parse(JSON.stringify(r.conceptos[1])),{c:'Abono de convenio · Pago 2 de 6',m:1371,tipo:'abono_convenio',convenio_id:7,numero_pago:2,total_pagos:6,abono_pactado:1371});
+test('separate maintenance stays separate; grouped receipt equals actual marked fees and preserves legacy cancellation names',()=>{
+ const rows=A.validateSelection([pending[0],pending[1],pending[3]],pending,cv,data);
+ assert.equal(rows.reduce((n,p)=>n+p.m,0),1515);
+ assert.deepEqual(rows.map(p=>p.c),['Mantenimiento abril 2024','Mantenimiento mayo 2024','Mantenimiento diciembre 2026']);
+ assert.equal(rows[0].numero_pago,5);assert.equal(rows[1].convenio_id,7);
+ const display=A.display(rows);
+ assert.equal(display.length,2);assert.equal(display[0].m,1000);assert.match(display[0].c,/Pago 5.*abril 2024, mayo 2024/);
+ assert.equal(display[1].m,515);
 });
-test('convenio-only partial payment supports unknown plan length and the agreed amount is a reference',()=>{
-  const {c}=setup();const r=c.conceptosComprobanteConvenio([],cv,{...args,monto:'500.25',pagos:''});
-  assert.equal(r.total,500.25);assert.match(r.conceptos[0].c,/Pago 2 · Pactado/);assert.equal(r.conceptos[0].total_pagos,null);
+test('already registered maintenance need not be selected again: abono only is $1000',()=>{
+ const rows=A.validateSelection(pending.slice(0,2),pending,cv,data);
+ assert.equal(rows.reduce((n,p)=>n+p.m,0),1000);
+ assert.equal(A.display(rows).length,1);
 });
-test('invalid, unconfirmed or unlinked abono cannot become a receipt',()=>{
-  const {c}=setup();for(const d of [{monto:0},{monto:-1},{monto:'1.001'},{numero:0},{numero:'1.5'},{pagos:1},{confirmado:false}])assert.throws(()=>c.conceptosComprobanteConvenio([],cv,{...args,...d}));
-  assert.throws(()=>c.conceptosComprobanteConvenio([],null,args));assert.throws(()=>c.conceptosComprobanteConvenio([],null,null));
+test('refuses unmatched amount, missing confirmation, wrong installment or arbitrary newer months',()=>{
+ for(const d of [{monto:1027.25},{confirmado:false},{numero:0},{numero:1.5},{pagos:4}])assert.throws(()=>A.validateSelection(pending.slice(0,2),pending,cv,{...data,...d}));
+ assert.throws(()=>A.validateSelection(pending.slice(1,3),pending,cv,data));
+ assert.throws(()=>A.validateSelection(pending.slice(0,3),pending,cv,data));
 });
-test('confirmed combined issuance sends both concepts and the total to the existing receipt RPC',async()=>{
-  const {c,node,calls,opened}=setup();c.zonaRecibo({id_residente:12},{},[{c:'Cuota Diciembre 2026',m:515}],515,{convenioInicial:cv});
-  node('rbIncluirConvenio').checked=true;node('rbIncluirConvenio').onchange();
-  node('rbAbonoMonto').value='1371';node('rbAbonoNumero').value='2';node('rbAbonoPagos').value='6';node('rbAbonoConfirmado').checked=true;
-  node('rbAbonoMonto').oninput();assert.equal(node('rbTotal').textContent,'$1,886');
-  await node('rbGo').onclick();assert.equal(calls.length,1);assert.equal(calls[0].fn,'pg_emitir_recibo');assert.equal(calls[0].args.p_total,1886);
-  assert.equal(calls[0].args.p_conceptos[1].c,'Abono de convenio · Pago 2 de 6');assert.equal(opened[0][5],1886);
-  await node('rbGo').onclick();assert.equal(calls.length,1,'does not issue a second folio on double-click');
+test('number suggestion counts only exact historical abonos visible, excludes current maintenance and CADU',()=>{
+ const history=[];
+ for(let i=0;i<4;i++){let date='2026-'+String(8+i).padStart(2,'0')+'-15';history.push({periodo:'2024-01-01',fecha_pago:date,monto:500},{periodo:'2024-02-01',fecha_pago:date,monto:500},{periodo:'2026-'+String(8+i).padStart(2,'0')+'-01',fecha_pago:date,monto:515});}
+ history.push({periodo:'2024-03-01',fecha_pago:'2026-12-15',monto:500,destino:'CADU'});
+ assert.equal(A.suggestNumber(history,cv),5);
+ assert.equal(A.suggestNumber([...history,{periodo:'2024-03-01',fecha_pago:'2026-12-15',monto:500}],cv),null);
 });
-test('PDF copy preserves paid installment, escapes text and does not show a misleading saldo',()=>{
-  const {c}=setup();let rendered='';c.window={open:()=>({document:{write:s=>rendered=s,close(){}}})};vm.runInContext(receipt,c);
-  c.abrirRecibo(123,'Ana & Luis','A-101','23/12/2026',[{c:'Abono de convenio · Pago 2 de 6',m:1371,tipo:'abono_convenio'}],1371,'Transferencia',cv,true);
-  assert.match(rendered,/Pago 2 de 6/);assert.match(rendered,/Ana &amp; Luis/);assert.match(rendered,/1,371\.00/);assert.doesNotMatch(rendered,/Saldo del convenio/);
+test('old receipts and ordinary monthly payment output are unchanged',()=>{
+ let old=[{c:'Mantenimiento diciembre 2026',m:515},{c:'Fondo de reserva',m:1000}];
+ assert.deepEqual(A.display(old),old);
+});
+test('receipt PDF displays the grouped abono with number and exact total',()=>{
+ const html=fs.readFileSync(__dirname+'/index.html','utf8');
+ const source=html.slice(html.indexOf('function abrirRecibo('),html.indexOf('async function zonaPagados('));
+ let rendered='';const c=vm.createContext({EchoConvenioRecibo:A,window:{open:()=>({document:{write:s=>rendered=s,close(){}}})},esc:t=>String(t),money:n=>'$'+n,toast(){}});
+ vm.runInContext(source,c);
+ const rows=A.validateSelection([pending[0],pending[1],pending[3]],pending,cv,data);
+ c.abrirRecibo(123,'Prueba','A-101','23/12/2026',rows,1515,'Transferencia',null,true);
+ assert.match(rendered,/Abono de convenio · Pago 5/);assert.match(rendered,/1,515\.00/);assert.match(rendered,/1,000\.00/);assert.match(rendered,/515\.00/);
+ assert.match(rendered,/abril 2024, mayo 2024/);
+});
+test('registration sends ONLY suggested historical ids and the selected current fee, with installment metadata for receipt',async()=>{
+ const html=fs.readFileSync(__dirname+'/index.html','utf8');
+ const source=html.slice(html.indexOf('async function marcarPagos('),html.indexOf('async function enviarRecibo('));
+ const calls=[],receipts=[];const list=[pending[0],pending[1],pending[3]].map(p=>({value:String(p.id_pago),dataset:{m:String(p.monto),c:p.concepto},disabled:false}));
+ const nodes={marcar:{disabled:false},cvMontoRec:{value:'1000'},cvNumeroRec:{value:'5'},cvTotalRec:{value:''},cvConfirmado:{checked:true},sheetBox:{querySelectorAll:()=>list,querySelector:()=>({dataset:{d:'Nueva administración'}})}};
+ const c=vm.createContext({EchoConvenioRecibo:A,D:{},C:{p_user:'test'},$:id=>nodes[id],esM80:()=>true,
+    rpc:async(fn,args)=>{calls.push({fn,args});if(fn==='pg_recibos')return {ok:true,recibos:[]};if(fn==='pg_marcar_pagos')return {ok:true,marcados:3};return {ok:true};},
+    toast(){},money:n=>'$'+n,esc:t=>String(t)});
+ vm.runInContext(source,c);
+ c.zonaRecibo=(u,d,concepts,total)=>receipts.push({concepts,total});
+ const d={pendientes:pending,convenioRegistro:cv,aplicarConvenio:true};
+ await c.marcarPagos({id_residente:12},d);
+ assert.deepEqual(JSON.parse(JSON.stringify(calls[1].args.p_ids)),[1,2,4]);
+ assert.equal(receipts[0].total,1515);assert.equal(receipts[0].concepts[0].numero_pago,5);
+ assert.equal(d.registroCompleto,true);
+ await c.marcarPagos({id_residente:12},d);
+ assert.equal(calls.length,3,'no repeat registration');
 });
