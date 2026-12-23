@@ -882,8 +882,8 @@ async function vRecibos(){
     if(!button)return;
     if(button.dataset.ver!==undefined){
       const r=rs[Number(button.dataset.ver)];
-      abrirRecibo(esc(r.folio),esc(r.nombre),esc(r.ident),fecha(r.created_at),
-        (r.conceptos||[]).map(c=>({...c,c:esc(c.c)})),r.total,esc(r.forma_pago),null,true);
+      abrirRecibo(r.folio,r.nombre,r.ident,fecha(r.created_at),
+        r.conceptos||[],r.total,r.forma_pago,null,true);
     }
     if(button.dataset.reenviar!==undefined)reenviarComprobante(rs[Number(button.dataset.reenviar)]);
     if(button.dataset.c!==undefined)cancelarRecibo(rs[Number(button.dataset.c)]);
@@ -1084,15 +1084,42 @@ async function marcarPagos(u,d){
     if(!rd?.ok)toast('Pagos marcados, pero no se guardó a quién se pagó. Corrígelo en "Corregir un pago".','err');
     toast(r.marcados+' mes(es) marcados · pagado a '+(destino==='CADU'?'CADU':'Echo'),'good');
     D.units=null; D.cob=null; D.an=null; D.hi=null;
-    zonaRecibo(u,d,conceptos,total);
+    zonaRecibo(u,d,conceptos,total,{permitirConvenio:destino!=='CADU'});
   }catch(e){toast('Error de conexión.','err');b.disabled=false;b.textContent='Marcar como pagados';}
 }
 
-function zonaRecibo(u,d,conceptos,total){
-  const mail=$('uMail').value;
-  $('reciboZone').innerHTML=`
+// A receipt documents confirmed money; the agreement amount alone is not proof of payment.
+function conceptosComprobanteConvenio(conceptos, convenio, datos){
+  const centavos=valor=>{
+    const n=Number(valor),c=Math.round(n*100);
+    if(!Number.isFinite(n)||!Number.isSafeInteger(c)||c<=0||Math.abs(n*100-c)>0.00001)
+      throw new Error('Ingresa un importe confirmado positivo con hasta dos decimales.');
+    return c;
+  };
+  const cap=conceptos.map(x=>({c:String(x.c).replace(/^Cuota /i,'Mantenimiento '),m:centavos(x.m)/100}));
+  if(datos){
+    if(!convenio||convenio.estado!=='activo'||!datos.confirmado)throw new Error('Confirma que el abono corresponde al convenio activo y fue recibido.');
+    const numero=Number(datos.numero),pagos=datos.pagos===''||datos.pagos==null?null:Number(datos.pagos);
+    if(!Number.isSafeInteger(numero)||numero<1||(pagos!==null&&(!Number.isSafeInteger(pagos)||pagos<numero)))
+      throw new Error('Verifica el número de pago y el total de parcialidades.');
+    const monto=centavos(datos.monto)/100;
+    const acordado=Number(convenio.abono_mensual);
+    cap.push({c:`Abono de convenio · Pago ${numero}${pagos===null?'':' de '+pagos}${Number.isFinite(acordado)&&acordado>0&&Math.abs(acordado-monto)>0.005?' · Pactado '+money(acordado):''}`,
+      m:monto,tipo:'abono_convenio',convenio_id:convenio.id,numero_pago:numero,total_pagos:pagos,
+      abono_pactado:Number.isFinite(acordado)&&acordado>0?acordado:null});
+  }
+  if(!cap.length)throw new Error('Selecciona al menos un concepto de pago.');
+  return {conceptos:cap,total:cap.reduce((sum,x)=>sum+centavos(x.m),0)/100};
+}
+
+function zonaRecibo(u,d,conceptos,total,{permitirConvenio=true,soloConvenio=false,convenioInicial=null}={}){
+  const zone=$('reciboZone'),mail=$('uMail').value;
+  let convenio=convenioInicial,emitiendo=false;
+  zone.innerHTML=`
     <div class="card" style="background:#EEF3FF;border-color:var(--accent);margin-top:14px">
-      <h3>Comprobante por ${money(total)}</h3>
+      <h3>Comprobante por <span id="rbTotal">${money(total)}</span></h3>
+      ${conceptos.length?`<p class="sub">Mantenimiento registrado: ${money(total)}</p>`:''}
+      <div id="rbConvenio"></div>
       <div class="grid g2" style="margin-top:11px">
         <div><label>Forma de pago</label><select id="rbF"><option>Transferencia</option><option>Dep. en efectivo</option><option>Efectivo</option><option>Mercado Pago</option></select></div>
         <div><label>Correo del residente</label><input id="rbM" type="email" value="${esc(mail)}" placeholder="sin correo registrado"></div>
@@ -1101,21 +1128,92 @@ function zonaRecibo(u,d,conceptos,total){
       <label style="display:flex;align-items:center;gap:8px;margin-top:11px;font-weight:600"><input type="checkbox" id="rbE" checked style="width:17px;height:17px;accent-color:var(--blue)">Enviar por correo</label>
       <div class="acts"><button class="btn" id="rbGo">Emitir comprobante</button><button class="btn gh" onclick="cerrarSheet()">Cerrar</button></div>
     </div>`;
-  $('rbGo').onclick=async()=>{
-    const b=$('rbGo'); b.disabled=true; b.innerHTML='<span class="sp"></span>';
+  const button=$('rbGo'),cvZone=$('rbConvenio');
+  const incluir=()=>soloConvenio||Boolean($('rbIncluirConvenio')?.checked);
+  function actualizar(){
+    const monto=incluir()?Number($('rbAbonoMonto')?.value):0;
+    $('rbTotal').textContent=money(Math.round((total+(Number.isFinite(monto)&&monto>0?monto:0))*100)/100);
+    if($('rbAbonoCampos'))$('rbAbonoCampos').hidden=!incluir();
+    button.disabled=emitiendo||(soloConvenio&&!convenio);
+  }
+  function pintarConvenio(){
+    if(!convenio){cvZone.innerHTML='';actualizar();return;}
+    cvZone.innerHTML=`<div style="border:1px solid #BFDBFE;background:#fff;border-radius:10px;padding:13px;margin-top:12px">
+      <div class="ihead"><b>Convenio activo</b><span class="pill p-blue">Abono pactado ${money(convenio.abono_mensual)}</span></div>
+      ${soloConvenio?'':`<label style="display:flex;align-items:center;gap:8px;margin-top:9px"><input type="checkbox" id="rbIncluirConvenio" style="width:17px;height:17px">Incluir abono adicional al mantenimiento</label>`}
+      <div id="rbAbonoCampos" ${soloConvenio?'':'hidden'}>
+        <p class="sub" style="margin:9px 0">Indica el dinero realmente recibido por el convenio${soloConvenio?'':' que no está incluido en los conceptos de mantenimiento anteriores'}.</p>
+        <div class="grid g2">
+          <div><label for="rbAbonoMonto">Abono recibido (MXN) *</label><input id="rbAbonoMonto" type="number" min="0.01" step="0.01" placeholder="${esc(convenio.abono_mensual)}"></div>
+          <div><label for="rbAbonoNumero">Número de pago *</label><input id="rbAbonoNumero" type="number" min="1" step="1" placeholder="Ej. 2"></div>
+          <div><label for="rbAbonoPagos">Total de pagos (si se conoce)</label><input id="rbAbonoPagos" type="number" min="1" step="1" placeholder="Ej. 6"></div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;margin-top:11px"><input type="checkbox" id="rbAbonoConfirmado" style="width:17px;height:17px">Confirmo que el abono fue recibido y conciliado; no está duplicado en otro comprobante.</label>
+        <p class="sub">La emisión documenta el abono, pero no modifica el saldo del convenio ni registra mensualidades adicionales. No vuelvas a sumar importes que ya estén incluidos.</p>
+      </div>
+    </div>`;
+    if($('rbIncluirConvenio'))$('rbIncluirConvenio').onchange=actualizar;
+    $('rbAbonoMonto').oninput=actualizar;
+    actualizar();
+  }
+  async function cargarConvenio(){
+    cvZone.innerHTML='<p class="sub">Consultando convenio activo…</p>';
+    button.disabled=true;
     try{
-      const cap=conceptos.map(x=>({c:String(x.c).replace(/^Cuota /i,'Mantenimiento '),m:x.m}));
-      const res=await rpc('pg_emitir_recibo',{...C,p_id_residente:u.id_residente,p_conceptos:cap,p_total:total,p_forma_pago:$('rbF').value});
-      if(res&&res.ok){
-        abrirRecibo(res.folio,res.nombre,res.ident,res.fecha,cap,total,$('rbF').value,res.convenio);
-        const correo=$('rbM').value.trim();
-        if($('rbE').checked&&correo)enviarRecibo(res.folio,correo);
-        else if($('rbE').checked)toast('Sin correo: no se envió.','err');
-        cerrarSheet(); vPagos();
-      } else toast('No se pudo emitir.','err');
-    }catch(e){toast('Error de conexión.','err');}
-    b.disabled=false;b.textContent='Emitir comprobante';
+      const data=await rpc('pg_convenios_pago',C);
+      if(!button.isConnected||$('rbGo')!==button)return;
+      if(!data?.ok||!Array.isArray(data.convenios))throw new Error('No se pudo consultar el convenio');
+      const activos=data.convenios.filter(c=>String(c.id_residente)===String(u.id_residente)&&c.estado==='activo');
+      if(activos.length>1){cvZone.innerHTML='<p class="sub">Hay más de un convenio activo. Emite el recibo desde la ficha del convenio correspondiente.</p>';convenio=null;actualizar();return;}
+      convenio=activos[0]||null;pintarConvenio();
+    }catch(e){
+      if(!button.isConnected||$('rbGo')!==button)return;
+      cvZone.innerHTML='<p class="sub">No se pudo consultar el convenio. Puedes reintentar antes de emitir.</p><button class="btn gh sm" id="rbReintentarConvenio">Reintentar</button>';
+      $('rbReintentarConvenio').onclick=cargarConvenio;
+      button.disabled=soloConvenio;
+    }
+  }
+  if(convenio)pintarConvenio();else if(permitirConvenio)cargarConvenio();else actualizar();
+  button.onclick=async()=>{
+    if(button.disabled)return;
+    let comprobante;
+    try{
+      comprobante=conceptosComprobanteConvenio(conceptos,convenio,incluir()?{
+        monto:$('rbAbonoMonto').value,numero:$('rbAbonoNumero').value,pagos:$('rbAbonoPagos').value,
+        confirmado:$('rbAbonoConfirmado').checked}:null);
+    }catch(e){toast(e.message,'err');return;}
+    const forma=$('rbF').value,correo=$('rbM').value.trim(),enviar=$('rbE').checked;
+    emitiendo=true;button.disabled=true;button.innerHTML='<span class="sp"></span>';
+    let res;
+    try{
+      res=await rpc('pg_emitir_recibo',{...C,p_id_residente:u.id_residente,p_conceptos:comprobante.conceptos,p_total:comprobante.total,p_forma_pago:forma});
+    }catch(e){
+      toast('No se pudo confirmar la emisión. Revisa Comprobantes emitidos antes de intentar nuevamente.','err');
+      button.textContent='Revisar comprobantes';button.onclick=()=>{cerrarSheet();ir('recibos');};button.disabled=false;return;
+    }
+    if(!res?.ok){toast('No se pudo emitir.','err');emitiendo=false;button.disabled=false;button.textContent='Emitir comprobante';return;}
+    D.rc=null;
+    button.textContent='Comprobante #'+res.folio+' emitido';
+    try{abrirRecibo(res.folio,res.nombre,res.ident,res.fecha,comprobante.conceptos,comprobante.total,forma,res.convenio);}
+    catch(e){toast('Comprobante emitido. Puedes abrirlo en Comprobantes emitidos.','err');}
+    if(enviar&&correo)enviarRecibo(res.folio,correo);
+    else if(enviar)toast('Sin correo: no se envió.','err');
+    if($('rbGo')===button){cerrarSheet();if(soloConvenio)vConvenios();else vPagos();}
   };
+}
+
+async function emitirAbonoConvenio(c){
+  const cond=condominioActivo;
+  sheet('<div class="empty">Cargando convenio…</div>');
+  try{
+    const [d,cv]=await Promise.all([rpc('pg_pendientes_unidad',{...C,p_id_residente:c.id_residente}),rpc('pg_convenios_pago',C)]);
+    if(cond!==condominioActivo||V!=='convenios')return;
+    const activo=cv?.ok&&cv.convenios.find(x=>String(x.id)===String(c.id)&&String(x.id_residente)===String(c.id_residente)&&x.estado==='activo');
+    if(!d?.ok||!activo)throw new Error('No se pudo confirmar el convenio activo.');
+    sheet(`<h3>Emitir comprobante de convenio · ${esc(activo.ident)}</h3><p class="sub">${esc(d.nombre)}</p>
+      <div id="reciboZone"></div><input type="hidden" id="uMail" value="${esc((d.email||'').split('/')[0].trim())}">`);
+    zonaRecibo({id_residente:activo.id_residente},d,[],0,{soloConvenio:true,convenioInicial:activo});
+  }catch(e){toast(e.message,'err');cerrarSheet();}
 }
 async function enviarRecibo(folio,correo){
   try{
@@ -1129,10 +1227,11 @@ async function enviarRecibo(folio,correo){
   }catch(e){toast('No se pudo enviar el correo.','err');return false;}
 }
 function abrirRecibo(folio,nombre,ident,fech,conceptos,total,forma,cv,copia=false){
-  const fil=conceptos.map(x=>`<tr><td style="padding:13px 0;border-bottom:1px solid #F3F4F6">${x.c}</td><td style="padding:13px 0;text-align:right;font-weight:500;border-bottom:1px solid #F3F4F6">$${Number(x.m).toLocaleString('es-MX',{minimumFractionDigits:2})}</td></tr>`).join('');
+  const fil=conceptos.map(x=>`<tr><td style="padding:13px 0;border-bottom:1px solid #F3F4F6">${esc(x.c)}</td><td style="padding:13px 0;text-align:right;font-weight:500;border-bottom:1px solid #F3F4F6">$${Number(x.m).toLocaleString('es-MX',{minimumFractionDigits:2})}</td></tr>`).join('');
+  const abono=conceptos.some(x=>x.tipo==='abono_convenio');
   const tot='$'+Number(total).toLocaleString('es-MX',{minimumFractionDigits:2});
   const w=window.open('','_blank'); if(!w){toast('Permite ventanas emergentes.','err');return;}
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Recibo #${folio}</title>
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Recibo #${esc(folio)}</title>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>body{font-family:'DM Sans',sans-serif;background:#F3F4F6;margin:0;padding:22px}
   .h{max-width:700px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #DBEAFE}
@@ -1148,25 +1247,26 @@ function abrirRecibo(folio,nombre,ident,fech,conceptos,total,forma,cv,copia=fals
   @media print{body{background:#fff;padding:0}.pb{display:none}.h{border:0}}</style></head><body>
   <div class="pb"><button onclick="window.print()">🖨 Imprimir / PDF</button></div>
   <div class="h"><div class="hd"><div><div class="c">ECHO ADMINISTRATION</div><h1>MANZANA 80</h1><div style="color:#BFDBFE">ALDEA TULUM</div></div>
-  <div style="text-align:right"><div class="c">FOLIO</div><div style="font-size:22px;font-weight:600">#${folio}</div>${copia?'<small>Copia del comprobante original</small>':''}</div></div>
+  <div style="text-align:right"><div class="c">FOLIO</div><div style="font-size:22px;font-weight:600">#${esc(folio)}</div>${copia?'<small>Copia del comprobante original</small>':''}</div></div>
   <div class="b"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px">
-  <div><div class="lb">Datos del Cliente</div><div style="font-size:16px;font-weight:500">${nombre}</div><div style="color:#4B5563">Domicilio: ${String(ident).replace('-',' ')}</div></div>
-  <div style="text-align:right"><div class="lb">Fecha</div><div style="font-size:16px;font-weight:500">${fech}</div></div></div>
+  <div><div class="lb">Datos del Cliente</div><div style="font-size:16px;font-weight:500">${esc(nombre)}</div><div style="color:#4B5563">Domicilio: ${esc(String(ident).replace('-',' '))}</div></div>
+  <div style="text-align:right"><div class="lb">Fecha</div><div style="font-size:16px;font-weight:500">${esc(fech)}</div></div></div>
   <table><tr><th>Concepto</th><th>Importe</th></tr>${fil}</table>
   <div style="display:flex;justify-content:flex-end;margin-top:16px"><div style="width:52%">
   <div style="display:flex;justify-content:space-between;color:#4B5563;padding:4px 0">Subtotal<span>${tot}</span></div>
   <div style="display:flex;justify-content:space-between;font-size:19px;font-weight:700;color:#1E3A5F;border-top:1px solid #E5E7EB;padding-top:9px">Total<span>${tot}</span></div></div></div>
-  <div class="inf"><div><b>Forma de Pago</b><br>${forma}</div><div><b>Método</b><br>Una sola exhibición</div><div><b>Moneda</b><br>Pesos mexicanos</div></div>
-  ${copia?'':`<div style="border:1px solid ${cv?'#BFDBFE':'#E5E7EB'};background:${cv?'#EFF6FF':'#fff'};border-radius:9px;padding:14px;margin-top:14px;font-size:13px">
+  <div class="inf"><div><b>Forma de Pago</b><br>${esc(forma)}</div><div><b>Método</b><br>Una sola exhibición</div><div><b>Moneda</b><br>Pesos mexicanos</div></div>
+  ${(copia||abono)?'':`<div style="border:1px solid ${cv?'#BFDBFE':'#E5E7EB'};background:${cv?'#EFF6FF':'#fff'};border-radius:9px;padding:14px;margin-top:14px;font-size:13px">
     <b style="color:#1E40AF">Convenio activo: ${cv?'Sí':'No'}</b>
     ${cv?`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:5px 16px;margin-top:8px;color:#374151">
-      <div><b>Tipo:</b> ${cv.tipo||'—'}</div>
-      <div><b>Monto acordado:</b> $${Number(cv.monto_total).toLocaleString('es-MX')}</div>
-      <div><b>Inicio:</b> ${cv.fecha_inicio||'—'}</div>
-      <div><b>Término:</b> ${cv.fecha_fin||'sin fecha'}</div>
+      <div><b>Tipo:</b> ${esc(cv.tipo||'—')}</div>
+      <div><b>Monto acordado:</b> ${money(cv.monto_total)}</div>
+      <div><b>Abono mensual pactado (referencia):</b> ${money(cv.abono_mensual)}</div>
+      <div><b>Inicio:</b> ${esc(cv.fecha_inicio||'—')}</div>
+      <div><b>Término:</b> ${esc(cv.fecha_fin||'sin fecha')}</div>
       <div><b>Saldo del convenio:</b> $${Number(cv.saldo_convenio).toLocaleString('es-MX')}</div>
-      <div><b>Próximo pago:</b> ${cv.proximo_pago||'—'}</div>
-    </div>${cv.condiciones?`<div style="margin-top:7px;color:#4B5563"><b>Condiciones:</b> ${cv.condiciones}</div>`:''}`:''}
+      <div><b>Próximo pago:</b> ${esc(cv.proximo_pago||'—')}</div>
+    </div>${cv.condiciones?`<div style="margin-top:7px;color:#4B5563"><b>Condiciones:</b> ${esc(cv.condiciones)}</div>`:''}`:''}
   </div>`}
   <div style="text-align:center;margin-top:22px;padding-top:15px;border-top:1px solid #E5E7EB">
   <div style="font-style:italic;font-size:12px;color:#9CA3AF">"Juntarse es el principio, mantenerse juntos el progreso, trabajar en equipo el éxito"</div>
@@ -2007,6 +2107,7 @@ async function vConvenios(){
         ${c.notas?`<p class="sub">${esc(c.notas)}</p>`:''}
         <div class="acts">
           <button class="btn sm" data-ed="${cs.indexOf(c)}">✎ Editar convenio</button>
+          ${c.estado==='activo'?`<button class="btn gh sm" data-abono-convenio="${cs.indexOf(c)}">Emitir comprobante de abono</button>`:''}
           ${['activo','cumplido','incumplido','cancelado'].filter(e=>e!==c.estado).map(e=>`<button class="btn gh sm" data-ce="${c.id}" data-v="${e}">${LBL[e][0]}</button>`).join('')}</div>
       </div>`).join(''):'<div class="empty"><div class="e">🤝</div><div class="t">Sin convenios</div><div>Documenta los acuerdos con deudores.</div></div>'}`;
   $('cG').onclick=async()=>{
@@ -2022,6 +2123,7 @@ async function vConvenios(){
     if(r&&r.ok){toast('Actualizado','good');D.dir=null;D.an=null;vConvenios();}
   });
   $('vista').querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>editarConvenio(cs[Number(b.dataset.ed)]));
+  $('vista').querySelectorAll('[data-abono-convenio]').forEach(b=>b.onclick=()=>emitirAbonoConvenio(cs[Number(b.dataset.abonoConvenio)]));
 }
 
 function editarConvenio(c){
@@ -2207,7 +2309,7 @@ $('btnRef').onclick=async()=>{
 <script src="/operaciones/publicaciones-inmuebles.js"></script>
 <script src="/operaciones/leads.js"></script>
 <script src="/operaciones/regularizacion-inline.js?v=20261204-m60igual"></script>
-<script src="/operaciones/fondo-reserva.js?v=20261112-recibo"></script>
+<script src="/operaciones/fondo-reserva.js?v=20261112-recibo-convenio-20261223"></script>
 <script src="/operaciones/evidencias.js?v=20261217"></script>
 <script src="/operaciones/representantes.js?v=20261204e"></script>
 <script src="/operaciones/titulares.js?v=20261205b"></script>
@@ -2217,3 +2319,4 @@ $('btnRef').onclick=async()=>{
 <script>window.addEventListener("hashchange",()=>{const k=location.hash.slice(1);if(C.p_user&&(k==='regularizacion'&&condominioActivo.codigo==='M80'||menuCondominio().some(x=>x.k===k))&&V!==k)ir(k);});</script>
 </body>
 </html>
+
