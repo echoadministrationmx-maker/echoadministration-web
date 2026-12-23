@@ -10,7 +10,7 @@ const pending=[
  {id_pago:3,concepto:'Cuota junio 2024',fecha_vencimiento:'2024-06-01',monto:500},
  {id_pago:4,concepto:'Cuota diciembre 2026',fecha_vencimiento:'2026-12-01',monto:515}
 ];
-const data={monto:'1000',numero:'5',pagos:'',confirmado:true};
+const data={monto:'1000',numero:'5',pagos:'',periodo:'2026-12',confirmado:true};
 test('suggests the oldest exact historical fees, never the current maintenance',()=>{
  const r=A.suggest([...pending].reverse(),cv,1000);
  assert.equal(r.exact,true);assert.deepEqual(r.rows.map(p=>p.id_pago),[1,2]);assert.equal(r.total,1000);
@@ -20,7 +20,7 @@ test('separate maintenance stays separate; grouped receipt equals actual marked 
  const rows=A.validateSelection([pending[0],pending[1],pending[3]],pending,cv,data);
  assert.equal(rows.reduce((n,p)=>n+p.m,0),1515);
  assert.deepEqual(rows.map(p=>p.c),['Mantenimiento abril 2024','Mantenimiento mayo 2024','Mantenimiento diciembre 2026']);
- assert.equal(rows[0].numero_pago,5);assert.equal(rows[1].convenio_id,7);
+ assert.equal(rows[0].numero_pago,5);assert.equal(rows[0].periodo_abono,'2026-12');assert.equal(rows[1].convenio_id,7);
  const display=A.display(rows);
  assert.equal(display.length,2);assert.equal(display[0].m,1000);assert.match(display[0].c,/Pago 5.*abril 2024, mayo 2024/);
  assert.equal(display[1].m,515);
@@ -31,7 +31,7 @@ test('already registered maintenance need not be selected again: abono only is $
  assert.equal(A.display(rows).length,1);
 });
 test('refuses unmatched amount, missing confirmation, wrong installment or arbitrary newer months',()=>{
- for(const d of [{monto:1027.25},{confirmado:false},{numero:0},{numero:1.5},{pagos:4}])assert.throws(()=>A.validateSelection(pending.slice(0,2),pending,cv,{...data,...d}));
+ for(const d of [{monto:1027.25},{confirmado:false},{numero:0},{numero:1.5},{pagos:4},{periodo:''},{periodo:'2026-07'}])assert.throws(()=>A.validateSelection(pending.slice(0,2),pending,cv,{...data,...d}));
  assert.throws(()=>A.validateSelection(pending.slice(1,3),pending,cv,data));
  assert.throws(()=>A.validateSelection(pending.slice(0,3),pending,cv,data));
 });
@@ -60,7 +60,7 @@ test('registration sends ONLY suggested historical ids and the selected current 
  const html=fs.readFileSync(__dirname+'/index.html','utf8');
  const source=html.slice(html.indexOf('async function marcarPagos('),html.indexOf('async function enviarRecibo('));
  const calls=[],receipts=[];const list=[pending[0],pending[1],pending[3]].map(p=>({value:String(p.id_pago),dataset:{m:String(p.monto),c:p.concepto},disabled:false}));
- const nodes={marcar:{disabled:false},cvMontoRec:{value:'1000'},cvNumeroRec:{value:'5'},cvTotalRec:{value:''},cvConfirmado:{checked:true},sheetBox:{querySelectorAll:()=>list,querySelector:()=>({dataset:{d:'Nueva administración'}})}};
+ const nodes={marcar:{disabled:false},cvMontoRec:{value:'1000'},cvNumeroRec:{value:'5'},cvPeriodoRec:{value:'2026-12'},cvTotalRec:{value:''},cvConfirmado:{checked:true},sheetBox:{querySelectorAll:()=>list,querySelector:()=>({dataset:{d:'Nueva administración'}})}};
  const c=vm.createContext({EchoConvenioRecibo:A,D:{},C:{p_user:'test'},$:id=>nodes[id],esM80:()=>true,
     rpc:async(fn,args)=>{calls.push({fn,args});if(fn==='pg_recibos')return {ok:true,recibos:[]};if(fn==='pg_marcar_pagos')return {ok:true,marcados:3};return {ok:true};},
     toast(){},money:n=>'$'+n,esc:t=>String(t)});
@@ -73,4 +73,37 @@ test('registration sends ONLY suggested historical ids and the selected current 
  assert.equal(d.registroCompleto,true);
  await c.marcarPagos({id_residente:12},d);
  assert.equal(calls.length,3,'no repeat registration');
+});
+test('active receipt history groups a real installment, identifies its paid month and ignores cancellations and other residents',()=>{
+ const concepts=A.validateSelection(pending.slice(0,2),pending,cv,data);
+ const base={id_residente:12,estado:'activo',folio:927,fecha:'2026-12-23',total:1000,conceptos:concepts};
+ const entries=A.receiptHistory([base,{...base,folio:1000,estado:'cancelado'},{...base,folio:1001,id_residente:13}],cv,12);
+ assert.equal(entries.length,1);assert.equal(entries[0].folio,927);assert.equal(entries[0].numero,5);assert.equal(entries[0].monto,1000);assert.equal(entries[0].periodo,'2026-12');
+ assert.equal(A.conflict(entries,6,'2026-12').folio,927,'changing the number does not permit a repeated month');
+ assert.equal(A.conflict(entries,5,'2027-01').folio,927,'changing the month does not permit a repeated number');
+ assert.equal(A.conflict(entries,6,'2027-01'),null);
+ assert.equal(A.nextNumber([],cv,entries),6);
+ assert.equal(A.nextNumber([],cv,[]),1);
+});
+test('existing receipt missing month is never assumed to identify its issuance month',()=>{
+ const r={id_residente:12,estado:'activo',folio:20,fecha:'2026-12-23',conceptos:[{c:'Mantenimiento abril 2024',m:500,convenio_id:7,numero_pago:1}]};
+ const entries=A.receiptHistory([r],cv,12);
+ assert.equal(entries[0].periodo,'');
+ assert.equal(A.conflict(entries,2,'2026-12'),null);
+ assert.equal(A.conflict(entries,1,'2026-12').folio,20);
+});
+test('registration rechecks existing receipt month and number and makes no payment writes upon a conflict',async()=>{
+ const html=fs.readFileSync(__dirname+'/index.html','utf8');
+ const source=html.slice(html.indexOf('async function marcarPagos('),html.indexOf('async function enviarRecibo('));
+ const calls=[],messages=[],refreshes=[];
+ const list=[pending[0],pending[1]].map(p=>({value:String(p.id_pago),dataset:{m:String(p.monto),c:p.concepto},disabled:false}));
+ const nodes={marcar:{disabled:false},cvMontoRec:{value:'1000'},cvNumeroRec:{value:'6'},cvPeriodoRec:{value:'2026-12'},cvTotalRec:{value:''},cvConfirmado:{checked:true},sheetBox:{querySelectorAll:()=>list,querySelector:()=>({dataset:{d:'Nueva administración'}})}};
+ const old={id_residente:12,estado:'activo',folio:927,total:1000,conceptos:A.validateSelection(pending.slice(0,2),pending,cv,data)};
+ const c=vm.createContext({EchoConvenioRecibo:A,D:{},C:{p_user:'test'},$:id=>nodes[id],esM80:()=>true,
+    rpc:async(fn,args)=>{calls.push(fn);if(fn==='pg_recibos')return {ok:true,recibos:[old]};throw Error('unexpected write');},
+    toast:(m)=>messages.push(m),money:n=>'$'+n,esc:t=>String(t)});
+ vm.runInContext(source,c);
+ const d={pendientes:pending,convenioRegistro:cv,aplicarConvenio:true,refreshConvenioReceipt:(entries,dup)=>refreshes.push(dup.folio)};
+ await c.marcarPagos({id_residente:12},d);
+ assert.deepEqual(calls,['pg_recibos']);assert.deepEqual(refreshes,[927]);assert.match(messages[0],/folio #927/);
 });
