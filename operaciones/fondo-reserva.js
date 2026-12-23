@@ -58,7 +58,7 @@ function pintarFondo(){
  $('frRows').querySelectorAll('[data-fr-recibo]').forEach(b=>b.onclick=()=>verFondo(FONDO.rows.find(r=>r.id_residente===Number(b.dataset.frRecibo))));
 }
 function verFondo(r){
- abrirRecibo(r.folio,esc(r.nombre_completo),esc(`${r.edificio}-${r.departamento}`),fecha(r.fecha_pago),[{c:FONDO_CONCEPTO,m:1000}],1000,r.forma_pago,null);
+ abrirRecibo(r.folio,r.nombre_completo,`${r.edificio}-${r.departamento}`,fecha(r.fecha_pago),[{c:FONDO_CONCEPTO,m:1000}],1000,r.forma_pago,null);
 }
 function revisarFondo(r){
  if(!r||r.pagado)return;
