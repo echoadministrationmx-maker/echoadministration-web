@@ -27,7 +27,43 @@
       if(!isHistorical(p,convenio)||date<start||p.destino==='CADU')continue;
       try{groups.set(date,(groups.get(date)||0)+cents(p.monto));}catch{return null;}
     }
-    return groups.size&&[...groups.values()].every(n=>n===abono)?groups.size+1:null;
+    return [...groups.values()].every(n=>n===abono)?groups.size+1:null;
+  }
+  function validPeriod(periodo){
+    return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(periodo||''));
+  }
+  function periodLabel(periodo){
+    if(!validPeriod(periodo))return '';
+    return new Date(periodo+'-01T12:00:00Z').toLocaleDateString('es-MX',{month:'long',year:'numeric',timeZone:'UTC'});
+  }
+  // Only explicitly identified installments, never infer the paid month from the issue date.
+  function receiptHistory(receipts,convenio,residentId){
+    const out=[];
+    for(const r of receipts||[]){
+      if(r.estado!=='activo'||String(r.id_residente)!==String(residentId))continue;
+      const byNumber=new Map();
+      for(const x of r.conceptos||[]){
+        const numero=Number(x.numero_pago);
+        if(String(x.convenio_id)!==String(convenio?.id)||!Number.isSafeInteger(numero)||numero<1)continue;
+        let item=byNumber.get(numero);
+        if(!item){item={numero,folio:r.folio,monto:0,periodo:validPeriod(x.periodo_abono)?x.periodo_abono:'',receipt:r};byNumber.set(numero,item);}
+        const value=Number(x.m);
+        if(Number.isFinite(value))item.monto=Math.round((item.monto+value)*100)/100;
+        if(!item.periodo&&validPeriod(x.periodo_abono))item.periodo=x.periodo_abono;
+      }
+      out.push(...byNumber.values());
+    }
+    return out.sort((a,b)=>b.numero-a.numero||Number(b.folio)-Number(a.folio));
+  }
+  function nextNumber(paid,convenio,entries){
+    const historical=suggestNumber(paid,convenio);
+    const last=(entries||[]).reduce((m,x)=>Math.max(m,x.numero),0);
+    return Math.max(historical||0,last?last+1:0)||null;
+  }
+  function conflict(entries,numero,periodo){
+    const n=Number(numero);
+    return (entries||[]).find(x=>validPeriod(periodo)&&x.periodo===periodo)
+      ||(entries||[]).find(x=>Number.isSafeInteger(n)&&n>0&&x.numero===n)||null;
   }
   function validateSelection(selected,pending,convenio,datos){
     const out=selected.map(p=>({c:String(p.concepto).replace(/^Cuota /i,'Mantenimiento '),m:cents(p.monto)/100,id_pago:p.id_pago}));
@@ -36,11 +72,13 @@
     if(!convenio||convenio.estado!=='activo'||!datos.confirmado)throw new Error('Confirma que recibiste el abono del convenio.');
     const numero=Number(datos.numero),pagos=datos.pagos===''||datos.pagos==null?null:Number(datos.pagos);
     if(!Number.isSafeInteger(numero)||numero<1||(pagos!==null&&(!Number.isSafeInteger(pagos)||pagos<numero)))throw new Error('Verifica el número de pago y el total de parcialidades.');
+    const periodo=String(datos.periodo||'');
+    if(!validPeriod(periodo)||periodo<String(convenio.fecha_inicio||'').slice(0,7))throw new Error('Selecciona el mes real del abono del convenio.');
     const suggested=suggest(pending,convenio,datos.monto);
     const ids=new Set(suggested.rows.map(p=>String(p.id_pago)));
     const historical=selected.filter(p=>isHistorical(p,convenio));
     if(!suggested.exact||historical.length!==ids.size||historical.some(p=>!ids.has(String(p.id_pago))))throw new Error('La selección no coincide con el abono. Vuelve a sugerir los meses antes de registrar.');
-    return out.map(p=>ids.has(String(p.id_pago))?{...p,tipo:'abono_convenio_aplicado',convenio_id:convenio.id,numero_pago:numero,total_pagos:pagos,abono_pactado:Number(convenio.abono_mensual)}:p);
+    return out.map(p=>ids.has(String(p.id_pago))?{...p,tipo:'abono_convenio_aplicado',convenio_id:convenio.id,numero_pago:numero,total_pagos:pagos,periodo_abono:periodo,abono_pactado:Number(convenio.abono_mensual)}:p);
   }
   function display(concepts){
     const result=[],groups=new Map();
@@ -49,7 +87,7 @@
       const key=String(p.convenio_id)+':'+String(p.numero_pago);
       let group=groups.get(key);
       if(!group){
-        group={...p,c:'Abono de convenio · Pago '+p.numero_pago+(p.total_pagos?' de '+p.total_pagos:''),m:0,periodos:[]};
+        group={...p,c:'Abono de convenio · Pago '+p.numero_pago+(p.total_pagos?' de '+p.total_pagos:'')+(periodLabel(p.periodo_abono)?' · '+periodLabel(p.periodo_abono):''),m:0,periodos:[]};
         result.push(group);groups.set(key,group);
       }
       group.m=Math.round((group.m+Number(p.m))*100)/100;
@@ -57,6 +95,6 @@
     }
     return result.map(p=>p.periodos?{...p,c:p.c+' · Aplicado a: '+p.periodos.join(', ')}:p);
   }
-  const api={suggest,suggestNumber,isHistorical,validateSelection,display};
+  const api={suggest,suggestNumber,isHistorical,validPeriod,periodLabel,receiptHistory,nextNumber,conflict,validateSelection,display};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.EchoConvenioRecibo=api;
 })(globalThis);
