@@ -107,3 +107,32 @@ test('registration rechecks existing receipt month and number and makes no payme
  await c.marcarPagos({id_residente:12},d);
  assert.deepEqual(calls,['pg_recibos']);assert.deepEqual(refreshes,[927]);assert.match(messages[0],/folio #927/);
 });
+test('previously issued maintenance is linked only by explicit folio and same resident',()=>{
+ const base={id_residente:12,estado:'activo',folio:927,total:1000,conceptos:A.validateSelection(pending.slice(0,2),pending,cv,data).map(x=>({...x,folio_mantenimiento:911}))};
+ const entry=A.receiptHistory([base],cv,12)[0];
+ const maint={folio:911,estado:'activo',id_residente:12,total:515};
+ assert.deepEqual(A.linkedMaintenance(entry,[base,maint,{...maint,folio:912},{...maint,id_residente:13},{...maint,estado:'cancelado'}]),[maint]);
+});
+test('December is already paid: the real unit sheet displays both existing folios and hides new registration; January opens a clean new abono',async()=>{
+ const html=fs.readFileSync(__dirname+'/index.html','utf8');
+ const source=html.slice(html.indexOf('async function abrirUnidad('),html.indexOf('async function marcarPagos('));
+ const concepts=A.validateSelection(pending.slice(0,2),pending,cv,data).map(x=>({...x,folio_mantenimiento:911}));
+ const old={id_residente:12,estado:'activo',folio:927,total:1000,conceptos:concepts,email_enviado_a:'test@example.invalid'};
+ const maint={id_residente:12,estado:'activo',folio:911,total:515,conceptos:[{c:'Mantenimiento diciembre 2026',m:515}]};
+ const calls=[],nodes={};const node=id=>nodes[id]??=( {value:'',checked:false,hidden:false,disabled:false,innerHTML:'',textContent:'',querySelectorAll:()=>[]});
+ const cbs=pending.slice(0,3).map(p=>({value:String(p.id_pago),dataset:{m:String(p.monto),c:p.concepto},checked:false}));
+ const box=node('sheetBox');box.querySelectorAll=s=>s.includes('[data-m]')?(s.includes(':checked')?cbs.filter(x=>x.checked):cbs):[];box.querySelector=()=>null;
+ const context=vm.createContext({EchoConvenioRecibo:A,uSel:null,esM80:()=>true,condominioActivo:{id:80},C:{},$:(id)=>node(id),fecha:s=>String(s),esc:s=>String(s??''),money:n=>'$'+n,MES:['','enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'],
+  _hoyMx:new Date('2026-12-24T12:00:00'),sheet:(markup)=>{node('markup').innerHTML=markup;for(const id of ['cvPeriodoRec','cvNumeroRec','cvMontoRec']){const m=markup.match(new RegExp('id="'+id+'"[^>]+value="([^"]*)"'));if(m)node(id).value=m[1];}},
+  rpc:async(fn)=>{calls.push(fn);if(fn==='pg_pendientes_unidad')return {ok:true,pendientes:pending.slice(0,3),nombre:'Prueba',email:'test@example.invalid',adeudo:1500};if(fn==='pg_convenios_pago')return {ok:true,convenios:[cv]};if(fn==='pg_pagados_unidad_v2')return {ok:true,pagados:[]};if(fn==='pg_recibos')return {ok:true,recibos:[old,maint]};throw Error('unexpected RPC');},
+  toast(){},abrirRecibo(){}});
+ vm.runInContext(source,context);await context.abrirUnidad({id_residente:12,ident:'M2-302'});
+ assert.equal(node('cvNuevo').hidden,true);
+ assert.match(node('cvEstado').innerHTML,/ya está pagado/);assert.match(node('cvEstado').innerHTML,/Folio #927/);assert.match(node('cvEstado').innerHTML,/Folio #911/);
+ assert.match(node('cvEstado').innerHTML,/Total registrado: \$1515/);
+ assert.equal(node('cvSugerir').disabled,true);
+ node('cvPeriodoRec').value='2027-01';node('cvPeriodoRec').onchange();
+ assert.equal(node('cvNuevo').hidden,false);assert.equal(node('cvNumeroRec').value,6);assert.equal(node('cvSugerir').disabled,false);
+ node('cvSugerir').onclick();assert.equal(node('marcar').disabled,true,'require confirmation before registering');node('cvConfirmado').checked=true;node('cvConfirmado').onchange();assert.equal(node('marcar').disabled,false);
+ assert.deepEqual(calls,['pg_pendientes_unidad','pg_convenios_pago','pg_pagados_unidad_v2','pg_recibos'],'no database writes');
+});
