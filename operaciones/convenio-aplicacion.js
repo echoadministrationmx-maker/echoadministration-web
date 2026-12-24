@@ -55,6 +55,12 @@
     }
     return out.sort((a,b)=>b.numero-a.numero||Number(b.folio)-Number(a.folio));
   }
+  // Link only receipts explicitly referenced by this installment, never guess from dates.
+  function linkedMaintenance(entry,receipts){
+    if(!entry?.receipt)return [];
+    const linked=new Set((entry.receipt.conceptos||[]).filter(x=>Number(x.numero_pago)===entry.numero&&String(x.convenio_id)!=='undefined'&&x.folio_mantenimiento!=null).map(x=>String(x.folio_mantenimiento)));
+    return (receipts||[]).filter(r=>r.estado==='activo'&&String(r.id_residente)===String(entry.receipt.id_residente)&&String(r.folio)!==String(entry.folio)&&linked.has(String(r.folio)));
+  }
   function nextNumber(paid,convenio,entries){
     const historical=suggestNumber(paid,convenio);
     const last=(entries||[]).reduce((m,x)=>Math.max(m,x.numero),0);
@@ -95,6 +101,6 @@
     }
     return result.map(p=>p.periodos?{...p,c:p.c+' · Aplicado a: '+p.periodos.join(', ')}:p);
   }
-  const api={suggest,suggestNumber,isHistorical,validPeriod,periodLabel,receiptHistory,nextNumber,conflict,validateSelection,display};
+  const api={suggest,suggestNumber,isHistorical,validPeriod,periodLabel,receiptHistory,linkedMaintenance,nextNumber,conflict,validateSelection,display};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.EchoConvenioRecibo=api;
 })(globalThis);
