@@ -158,3 +158,19 @@ test('agreement summary uses the stored receipt snapshot once; ordinary maintena
  assert.match(html,/Array\.isArray\(res\.conceptos\)\?res\.conceptos:cap/);
  assert.match(fs.readFileSync(__dirname+'/reemitir-comprobantes.html','utf8'),/EchoConvenioRecibo\.summaryHtml\(r\.conceptos/);
 });
+test('archived PDF download validates the file hash before exposing a download',async()=>{
+ const source=fs.readFileSync(__dirname+'/convenio-aplicacion.js','utf8');
+ const crypto=require('node:crypto'),bytes=Buffer.from('%PDF-1.4\nsynthetic test\n%%EOF');
+ let clicked=0,storedBlob=null,download=null;
+ const target={style:{},click(){clicked++;download=this.download;},remove(){}};
+ const c=vm.createContext({atob,Uint8Array,Blob,crypto:crypto.webcrypto,URL:{createObjectURL:b=>{storedBlob=b;return 'blob:test';},revokeObjectURL(){}},document:{createElement:()=>target,body:{appendChild(){}}},setTimeout:(cb)=>cb()});
+ vm.runInContext(source,c);
+ const f={ok:true,mime_type:'application/pdf',nombre:'test.pdf',contenido:bytes.toString('base64'),sha256:crypto.createHash('sha256').update(bytes).digest('hex')};
+ await c.EchoConvenioRecibo.downloadArchivedPdf(f);
+ assert.equal(clicked,1);assert.equal(download,'test.pdf');assert.deepEqual(Buffer.from(await storedBlob.arrayBuffer()),bytes);
+ await assert.rejects(()=>c.EchoConvenioRecibo.downloadArchivedPdf({...f,sha256:'0'.repeat(64)}),/verificación/);
+ await assert.rejects(()=>c.EchoConvenioRecibo.downloadArchivedPdf({...f,ok:false}),/recuperar/);
+ assert.equal(clicked,1);
+ const html=fs.readFileSync(__dirname+'/index.html','utf8');assert.match(html,/data-pdf-archivo/);assert.match(html,/pg_recibo_pdf_m80/);assert.match(html,/data-cv-pdf/);
+ assert.match(fs.readFileSync(__dirname+'/reemitir-comprobantes.html','utf8'),/Descargar PDF archivado/);
+});
