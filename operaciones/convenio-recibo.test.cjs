@@ -136,3 +136,25 @@ test('December is already paid: the real unit sheet displays both existing folio
  node('cvSugerir').onclick();assert.equal(node('marcar').disabled,true,'require confirmation before registering');node('cvConfirmado').checked=true;node('cvConfirmado').onchange();assert.equal(node('marcar').disabled,false);
  assert.deepEqual(calls,['pg_pendientes_unidad','pg_convenios_pago','pg_pagados_unidad_v2','pg_recibos'],'no database writes');
 });
+test('agreement summary uses the stored receipt snapshot once; ordinary maintenance is excluded',()=>{
+ const summary={version:1,monto_acordado:13500,abono_pactado:1000,pagado_acumulado:5000,saldo_restante:8500,fecha_corte:'2026-12-23'};
+ const receipt=A.validateSelection([pending[0],pending[1],pending[3]],pending,cv,data).map(p=>p.tipo==='abono_convenio_aplicado'?{...p,resumen_convenio:summary}:p);
+ assert.equal(A.summaries(receipt).length,1);
+ assert.match(A.summaryHtml(receipt),/Monto total acordado/);
+ assert.match(A.summaryHtml(receipt),/13,500\.00/);
+ assert.match(A.summaryHtml(receipt),/5,000\.00/);
+ assert.match(A.summaryHtml(receipt),/Saldo restante del convenio/);
+ assert.match(A.summaryHtml(receipt),/8,500\.00/);
+ assert.match(A.summaryHtml(receipt),/37\.0%/);
+ assert.equal(A.summaryHtml([{c:'Mantenimiento diciembre 2026',m:515,resumen_convenio:summary}]),'');
+ assert.equal(A.summaryHtml(receipt.map(p=>({...p,resumen_convenio:{...summary,saldo_restante:6440}}))),'');
+ const html=fs.readFileSync(__dirname+'/index.html','utf8');
+ const source=html.slice(html.indexOf('function abrirRecibo('),html.indexOf('async function zonaPagados('));
+ let rendered='';const c=vm.createContext({EchoConvenioRecibo:A,window:{open:()=>({document:{write:s=>rendered=s,close(){}}})},esc:t=>String(t),money:n=>'$'+n,toast(){}});
+ vm.runInContext(source,c);
+ c.abrirRecibo(927,'Prueba','M2-302','23/12/2026',receipt,1515,'Transferencia',null,true);
+ assert.match(rendered,/Saldo restante del convenio/);assert.match(rendered,/8,500\.00/);assert.match(rendered,/1,515\.00/);
+ assert.equal((rendered.match(/Estado del convenio/g)||[]).length,1);
+ assert.match(html,/Array\.isArray\(res\.conceptos\)\?res\.conceptos:cap/);
+ assert.match(fs.readFileSync(__dirname+'/reemitir-comprobantes.html','utf8'),/EchoConvenioRecibo\.summaryHtml\(r\.conceptos/);
+});
