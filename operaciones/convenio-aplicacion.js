@@ -86,6 +86,35 @@
     if(!suggested.exact||historical.length!==ids.size||historical.some(p=>!ids.has(String(p.id_pago))))throw new Error('La selección no coincide con el abono. Vuelve a sugerir los meses antes de registrar.');
     return out.map(p=>ids.has(String(p.id_pago))?{...p,tipo:'abono_convenio_aplicado',convenio_id:convenio.id,numero_pago:numero,total_pagos:pagos,periodo_abono:periodo,abono_pactado:Number(convenio.abono_mensual)}:p);
   }
+  // Only the server-persisted snapshot is rendered; never estimate a historical balance from a receipt date.
+  function summaries(concepts){
+    const out=[],seen=new Set();
+    for(const p of concepts||[]){
+      const r=p.resumen_convenio,key=String(p.convenio_id);
+      if(p.tipo!=='abono_convenio_aplicado'||!r||r.version!==1||seen.has(key))continue;
+      const keys=['monto_acordado','abono_pactado','pagado_acumulado','saldo_restante'];
+      if(keys.some(k=>typeof r[k]!=='number'||!Number.isFinite(r[k])||r[k]<0)||!/^\d{4}-\d{2}-\d{2}$/.test(String(r.fecha_corte||'')))continue;
+      if(Math.abs(Math.max(0,r.monto_acordado-r.pagado_acumulado)-r.saldo_restante)>0.01)continue;
+      seen.add(key);out.push({...r,convenio_id:p.convenio_id});
+    }
+    return out;
+  }
+  function summaryHtml(concepts){
+    const fmt=n=>Number(n).toLocaleString('es-MX',{style:'currency',currency:'MXN'});
+    return summaries(concepts).map(r=>{
+      const pct=r.monto_acordado>0?Math.min(100,r.pagado_acumulado/r.monto_acordado*100):0;
+      return `<div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;margin-top:18px;padding:15px;color:#1E3A5F;font-size:14px">
+        <h3 style="margin:0 0 10px;font-size:16px;color:#1E40AF">Estado del convenio</h3>
+        <div style="display:flex;justify-content:space-between;margin:6px 0"><span>Monto total acordado</span><b>${fmt(r.monto_acordado)}</b></div>
+        <div style="display:flex;justify-content:space-between;margin:6px 0"><span>Abono mensual pactado</span><b>${fmt(r.abono_pactado)}</b></div>
+        <div style="display:flex;justify-content:space-between;margin:6px 0"><span>Total abonado al convenio</span><b>${fmt(r.pagado_acumulado)}</b></div>
+        <div style="display:flex;justify-content:space-between;border-top:1px solid #BFDBFE;padding-top:9px;font-size:17px"><b>Saldo restante del convenio</b><b>${fmt(r.saldo_restante)}</b></div>
+        <div style="height:7px;border-radius:5px;background:#DCE9FE;margin-top:10px"><div style="height:7px;width:${pct.toFixed(2)}%;background:#2563EB;border-radius:5px"></div></div>
+        <div style="font-size:12px;margin-top:6px">${pct.toFixed(1)}% del monto acordado abonado · Corte: ${r.fecha_corte.split('-').reverse().join('/')}</div>
+        <div style="font-size:12px;margin-top:5px">El mantenimiento mensual no se descuenta del convenio. Este resumen no modifica el importe del comprobante.</div>
+      </div>`;
+    }).join('');
+  }
   function display(concepts){
     const result=[],groups=new Map();
     for(const p of concepts||[]){
@@ -101,6 +130,6 @@
     }
     return result.map(p=>p.periodos?{...p,c:p.c+' · Aplicado a: '+p.periodos.join(', ')}:p);
   }
-  const api={suggest,suggestNumber,isHistorical,validPeriod,periodLabel,receiptHistory,linkedMaintenance,nextNumber,conflict,validateSelection,display};
+  const api={suggest,suggestNumber,isHistorical,validPeriod,periodLabel,receiptHistory,linkedMaintenance,nextNumber,conflict,validateSelection,display,summaries,summaryHtml};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.EchoConvenioRecibo=api;
 })(globalThis);
