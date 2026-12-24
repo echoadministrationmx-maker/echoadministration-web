@@ -227,7 +227,7 @@ details.acc[open] summary::before{content:'− '}
 <div class="toast" id="toast"></div>
 
 <script src="/operaciones/cobranza-report.js?v=20261016-fondo"></script>
-<script src="/operaciones/convenio-aplicacion.js?v=20261224e"></script>
+<script src="/operaciones/convenio-aplicacion.js?v=20261224f"></script>
 <script>
 const SB="https://nwqigjkmlkwyyblgqppm.supabase.co";
 const KEY="sb_publishable_Gscgjva4RQkFZfwANPpueg_rKfWJ_nU";
@@ -827,6 +827,7 @@ async function vHistorico(){
 }
 
 /* ---------- RECIBOS EMITIDOS ---------- */
+let rcFolioPrefill="";
 async function vRecibos(){
   D.rc=await rpc('pg_recibos',{...C,p_limite:2147483647});
   if(D.rc?.ok===false)throw new Error('No se pudieron cargar los comprobantes.');
@@ -843,7 +844,7 @@ async function vRecibos(){
       <div class="grid g3">
         <div><label for="rcEdificio">Edificio</label><select id="rcEdificio"><option value="">Todos</option>${edificios.map(e=>`<option>${esc(e)}</option>`).join('')}</select></div>
         <div><label for="rcDepartamento">Departamento</label><input id="rcDepartamento" placeholder="Ej. 202"></div>
-        <div><label for="rcFolio">Folio</label><input id="rcFolio" inputmode="numeric"></div>
+        <div><label for="rcFolio">Folio</label><input id="rcFolio" inputmode="numeric" value="${esc(rcFolioPrefill)}"></div>
       </div>
       <p class="sub" id="rcConteo" aria-live="polite"></p>
     </div>
@@ -876,6 +877,7 @@ async function vRecibos(){
           </div>`}
       </div>`).join('')||'<div class="empty">No hay comprobantes para esta búsqueda.</div>';
   };
+  rcFolioPrefill='';
   $('rcEdificio').onchange=render;
   $('rcDepartamento').oninput=render;
   $('rcFolio').oninput=render;
@@ -2192,10 +2194,24 @@ async function vRentas(){
 async function vConvenios(){
   if(!D.units){const d=await rpc('pg_listar_unidades',C); D.units=d.unidades||[];}
   D.cv=await rpc('pg_convenios_pago',C); D.dir=null; D.an=null;
+  if(!D.cv?.ok)throw new Error('No se pudo consultar los convenios.');
   const cs=D.cv.convenios||[];
+  const cartera=EchoConvenioRecibo.portfolio(cs);
+  const diferencias=cartera.counted.map(c=>({c,a:EchoConvenioRecibo.reconciliation(c)})).filter(x=>x.a.disponible&&Math.abs(x.a.diferencia)>0.005);
   const LBL={activo:['Activo','p-ok'],cumplido:['Cumplido','p-blue'],incumplido:['Incumplido','p-warn'],cancelado:['Cancelado','p-gray']};
   const deudores=D.units.filter(u=>Number(u.adeudo)>0);
   $('vista').innerHTML=`
+    <div class="card">
+      <h3>Resumen de convenios activos</h3>
+      <p class="sub">${cartera.units} unidades · ${cartera.registered} registros activos · mantenimiento excluido del saldo</p>
+      <div class="kpis" style="margin-top:12px">
+        <div class="kpi"><div class="l">Monto acordado</div><div class="v">${money(cartera.acuerdo)}</div></div>
+        <div class="kpi"><div class="l">Abonado al convenio</div><div class="v" style="color:var(--ok)">${money(cartera.pagado)}</div></div>
+        <div class="kpi"><div class="l">Saldo pendiente</div><div class="v">${money(cartera.saldo)}</div></div>
+      </div>
+      ${cartera.duplicateCopies||cartera.conflicts.size?`<p style="color:var(--warn)"><b>${cartera.duplicateCopies} registros idénticos excluidos del total.${cartera.conflicts.size?' '+cartera.conflicts.size+' unidades con convenios distintos requieren confirmar la asignación; no se han sumado.':''}</b> Revisa las fichas marcadas antes de emitir nuevos convenios.</p>`:''}
+      ${diferencias.length?`<p class="sub" style="color:var(--warn)"><b>${diferencias.length} unidades con diferencias entre pagos y comprobantes.</b> ${diferencias.map(({c,a})=>esc(c.ident)+' · '+money(a.diferencia)).join(' | ')}. Son diferencias para conciliar, no nuevos cobros.</p>`:''}
+    </div>
     <details class="acc"><summary>Nuevo convenio de pago</summary>
       <div class="grid g2" style="margin-top:12px">
         <div><label>Unidad *</label><select id="cU">${deudores.map(u=>`<option value="${u.id_residente}">${u.ident} · debe ${money(u.adeudo)}</option>`).join('')}</select></div>
@@ -2215,25 +2231,31 @@ async function vConvenios(){
         <div class="ihead"><span class="tag">${esc(c.ident)}</span><span class="iname">${esc(c.nombre)}</span>
           <span class="pill ${LBL[c.estado][1]}">${LBL[c.estado][0]}</span></div>
         <p class="sub">Desde ${fecha(c.fecha_inicio)} · día ${c.dia_pago} · por ${esc(c.creado_por)}</p>
-        <div class="dl"><div><b>Total</b> ${money(c.monto_total)}</div><div><b>Abono</b> ${money(c.abono_mensual)}/mes</div>
-          <div><b>Pagado</b> ${money(c.pagado_bajo_convenio)}</div>
-          <div><b>Saldo</b> <span style="font-weight:700">${money(c.saldo_convenio)}</span></div>
+        <div class="dl"><div><b>Total acordado</b> ${money(c.monto_total)}</div><div><b>Abono pactado</b> ${money(c.abono_mensual)}/mes</div>
+          <div><b>Total abonado al convenio</b> ${money(c.pagado_bajo_convenio)}</div>
+          <div><b>Saldo restante</b> <span style="font-weight:700">${money(c.saldo_convenio)}</span></div>
           <div><b>Próximo pago</b> ${fecha(c.proximo_pago)}</div>
           <div><b>Término</b> ${c.fecha_fin?fecha(c.fecha_fin):'sin fecha'}</div></div>
         ${c.condiciones?`<div style="background:var(--silver);border-radius:9px;padding:9px 11px;margin-top:8px;font-size:.83rem"><b>Condiciones:</b> ${esc(c.condiciones)}</div>`:''}
         ${c.notas?`<p class="sub">${esc(c.notas)}</p>`:''}
+        ${cartera.duplicates.has(String(c.id))?`<p class="sub" style="color:var(--warn)"><b>Varios convenios activos:</b> folios ${cartera.duplicates.get(String(c.id)).map(x=>'#'+esc(x)).join(', ')}. Verificar cuál corresponde antes de registrar.</p>`:''}
         <div class="acts">
           <button class="btn sm" data-ed="${cs.indexOf(c)}">✎ Editar convenio</button>
-          ${c.estado==='activo'?`<button class="btn gh sm" data-abono-convenio="${cs.indexOf(c)}">Consultar / registrar pago del convenio</button>`:''}
+          ${c.estado==='activo'?`<button class="btn gh sm" data-conciliar-convenio="${cs.indexOf(c)}">Conciliar pagos y comprobantes</button>
+          <button class="btn gh sm" data-estado-convenio="${cs.indexOf(c)}" ${cartera.duplicates.has(String(c.id))?'disabled':''}>Ver convenio registrado / PDF</button>
+          <button class="btn gh sm" data-abono-convenio="${cs.indexOf(c)}" ${cartera.duplicates.has(String(c.id))?'disabled':''}>Consultar / registrar pago del convenio</button>`:''}
           ${['activo','cumplido','incumplido','cancelado'].filter(e=>e!==c.estado).map(e=>`<button class="btn gh sm" data-ce="${c.id}" data-v="${e}">${LBL[e][0]}</button>`).join('')}</div>
       </div>`).join(''):'<div class="empty"><div class="e">🤝</div><div class="t">Sin convenios</div><div>Documenta los acuerdos con deudores.</div></div>'}`;
   $('cG').onclick=async()=>{
     const t=Number($('cT').value), a=Number($('cA').value);
     if(!t||!a){toast('Monto total y abono son obligatorios.','err');return;}
-    const r=await rpc('pg_crear_convenio_pago',{...C,p_id_residente:Number($('cU').value),p_monto_total:t,
+    const b=$('cG');if(b.disabled)return;b.disabled=true;b.textContent='Guardando…';
+    try{const r=await rpc('pg_crear_convenio_pago',{...C,p_id_residente:Number($('cU').value),p_monto_total:t,
       p_abono_mensual:a,p_dia_pago:Number($('cD').value)||5,p_fecha_inicio:$('cI').value||null,p_notas:$('cN').value.trim()||null,
       p_fecha_fin:$('cFin').value||null,p_condiciones:$('cC').value.trim()||null,p_tipo:$('cTi').value.trim()||null});
-    if(r&&r.ok){toast('Convenio guardado','good');vConvenios();}else toast('No se pudo guardar.','err');
+    if(r&&r.ok){toast('Convenio guardado','good');await vConvenios();}else toast(r?.error||'No se pudo guardar.','err');
+    }catch(e){toast('No se pudo guardar el convenio. Verifica los registros antes de reintentar.','err');}
+    finally{if(b.isConnected){b.disabled=false;b.textContent='Guardar convenio';}}
   };
   $('vista').querySelectorAll('[data-ce]').forEach(b=>b.onclick=async()=>{
     const r=await rpc('pg_actualizar_convenio_pago',{...C,p_id:Number(b.dataset.ce),p_estado:b.dataset.v});
@@ -2241,8 +2263,37 @@ async function vConvenios(){
   });
   $('vista').querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>editarConvenio(cs[Number(b.dataset.ed)]));
   $('vista').querySelectorAll('[data-abono-convenio]').forEach(b=>b.onclick=()=>emitirAbonoConvenio(cs[Number(b.dataset.abonoConvenio)]));
+  $('vista').querySelectorAll('[data-conciliar-convenio]').forEach(b=>b.onclick=()=>mostrarConciliacionConvenio(cs[Number(b.dataset.conciliarConvenio)]));
+  $('vista').querySelectorAll('[data-estado-convenio]').forEach(b=>b.onclick=()=>imprimirConvenioRegistrado(cs[Number(b.dataset.estadoConvenio)]));
 }
 
+function mostrarConciliacionConvenio(c){
+  const a=EchoConvenioRecibo.reconciliation(c);
+  const rows=a.history.map(p=>`<div class="item"><div class="ihead"><b>${esc(fecha(p.fecha_registro))}</b><span class="num">${money(Number(p.abono_historico)+Number(p.mantenimiento))}</span></div>
+      <div class="dl"><div><b>Abono histórico registrado</b> ${money(p.abono_historico)}</div><div><b>Mantenimiento</b> ${money(p.mantenimiento)}</div></div>
+      <details><summary class="sub">Cuotas asociadas</summary><div class="sub">${(p.detalle||[]).map(x=>esc(x.concepto)+' · '+money(x.monto)).join('<br>')}</div></details></div>`).join('');
+  sheet(`<div class="ihead"><h3>Conciliación · ${esc(c.ident)}</h3><button class="btn gh sm" onclick="cerrarSheet()">Cerrar</button></div>
+    <p class="sub">Convenio #${esc(c.id)} · ${esc(c.nombre)} · corte de consulta actual</p>
+    <div class="card tight" style="background:#EEF3FF"><div class="dl"><div><b>Acuerdo</b> ${money(c.monto_total)}</div><div><b>Abono mensual pactado</b> ${money(c.abono_mensual)}</div><div><b>Abonado al convenio</b> ${money(c.pagado_bajo_convenio)}</div><div><b>Saldo restante</b> <strong>${money(c.saldo_convenio)}</strong></div></div></div>
+    ${!a.disponible?'<p class="sub" style="color:var(--warn)">No fue posible consultar el historial detallado. Actualiza el portal.</p>':`
+    <div class="card tight"><h4>Conciliación de registros</h4><div class="dl"><div><b>Mantenimiento registrado aparte</b> ${money(a.mantenimiento)}</div><div><b>Total registrado</b> ${money(a.total)}</div><div><b>Conceptos de mantenimiento/convenio en folios activos</b> ${money(a.comprobado)}</div><div><b>Diferencia por verificar</b> <strong>${money(a.diferencia)}</strong></div></div><p class="sub">Se comparan registros y comprobantes desde el inicio del convenio; la diferencia no confirma un depósito ni autoriza otro cobro.</p></div>
+    <h4 style="margin:13px 0 6px">Pagos registrados por fecha</h4>${rows||'<p class="sub">Sin pagos registrados desde el inicio.</p>'}
+    <h4 style="margin:13px 0 6px">Comprobantes activos desde el inicio</h4>
+    ${a.receipts.map((r,i)=>`<div class="item"><div class="ihead"><b>Folio #${esc(r.folio)}</b><b>${money(r.total)}</b></div><p class="sub">${fecha(r.fecha_emision)} · ${EchoConvenioRecibo.display(r.conceptos||[]).map(x=>esc(x.c)+' '+money(x.m)).join(' · ')}</p><button class="btn gh sm" data-conciliar-folio="${i}">Consultar comprobante</button></div>`).join('')||'<p class="sub">Sin comprobantes localizados en el periodo.</p>'}
+    <p class="sub">Para corregir importes o identificar el mes del abono, verifica la transferencia o evidencia original. No se crearán pagos ni folios desde esta consulta.</p>`}`);
+  $('sheetBox').querySelectorAll('[data-conciliar-folio]').forEach(b=>b.onclick=()=>{const f=a.receipts[Number(b.dataset.conciliarFolio)];rcFolioPrefill=String(f.folio);cerrarSheet();ir('recibos');});
+}
+function imprimirConvenioRegistrado(c){
+  const w=window.open('','_blank');if(!w){toast('Permite ventanas emergentes.','err');return;}
+  const pair=(k,v)=>`<div class="pair"><span>${k}</span><b>${esc(v)}</b></div>`;
+  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Convenio registrado #${esc(c.id)}</title><style>body{font-family:Arial,sans-serif;color:#16304e;background:#f2f5f9;padding:24px}.paper{background:white;max-width:680px;margin:auto;border:1px solid #d5e4fb;border-radius:10px;overflow:hidden}.head{background:#1e40af;color:white;padding:26px}.head h1{margin:6px 0}.content{padding:26px}.pair{display:flex;justify-content:space-between;gap:18px;padding:9px 0;border-bottom:1px solid #e2e8f0}.summary{padding:14px;border-radius:8px;background:#eff6ff;margin:16px 0}.pb{max-width:680px;margin:0 auto 12px;text-align:right}button{background:#1847cc;color:white;border:0;border-radius:8px;padding:10px 14px;font-weight:700}@media print{body{background:white;padding:0}.paper{border:0}.pb{display:none}}</style></head><body><div class="pb"><button onclick="window.print()">Imprimir / Guardar PDF</button></div><div class="paper"><div class="head"><small>ECHO ADMINISTRATION · MANZANA 80</small><h1>Convenio de pago registrado</h1><div>Referencia #${esc(c.id)} · Copia de los términos registrados</div></div><div class="content">
+    <h3>${esc(c.ident)} · ${esc(c.nombre)}</h3>
+    ${pair('Tipo',c.tipo||'Pago en parcialidades')}${pair('Monto acordado',money(c.monto_total))}${pair('Abono mensual pactado',money(c.abono_mensual))}${pair('Fecha de inicio',fecha(c.fecha_inicio))}${pair('Día mensual de pago',c.dia_pago||'No registrado')}${pair('Fecha de término',c.fecha_fin?fecha(c.fecha_fin):'Sin fecha registrada')}
+    ${c.condiciones?`<h3>Condiciones registradas</h3><p style="white-space:pre-wrap">${esc(c.condiciones)}</p>`:''}
+    <div class="summary"><h3>Estado de cuenta al corte de consulta</h3>${pair('Total abonado al convenio',money(c.pagado_bajo_convenio))}${pair('Saldo restante',money(c.saldo_convenio))}<p>El mantenimiento mensual se contabiliza por separado.</p></div>
+    <small>Documento informativo, sin firma. No sustituye el convenio firmado, no modifica términos ni acredita un pago nuevo.</small>
+    </div></div></body></html>`);w.document.close();
+}
 function editarConvenio(c){
   const f=x=>x?String(x).slice(0,10):'';
   sheet(`<h3>Editar convenio · ${esc(c.ident)}</h3>
