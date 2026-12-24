@@ -115,6 +115,17 @@
       </div>`;
     }).join('');
   }
+  async function downloadArchivedPdf(file){
+    if(!file?.ok||file.mime_type!=='application/pdf'||typeof file.contenido!=='string'||typeof file.nombre!=='string'||!/^[a-f0-9]{64}$/.test(file.sha256||''))throw new Error('No se pudo recuperar el PDF archivado.');
+    const bytes=Uint8Array.from(root.atob(file.contenido.replace(/\s/g,'')),x=>x.charCodeAt(0));
+    if(bytes.length<5||String.fromCharCode(...bytes.slice(0,5))!=='%PDF-')throw new Error('El archivo archivado no es un PDF válido.');
+    if(!root.crypto?.subtle)throw new Error('No se pudo verificar el archivo.');
+    const hash=Array.from(new Uint8Array(await root.crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+    if(hash!==file.sha256)throw new Error('La verificación del archivo no coincide.');
+    const url=root.URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),a=root.document.createElement('a');
+    a.href=url;a.download=file.nombre;a.style.display='none';root.document.body.appendChild(a);a.click();a.remove();
+    root.setTimeout(()=>root.URL.revokeObjectURL(url),1000);
+  }
   function display(concepts){
     const result=[],groups=new Map();
     for(const p of concepts||[]){
@@ -130,6 +141,6 @@
     }
     return result.map(p=>p.periodos?{...p,c:p.c+' · Aplicado a: '+p.periodos.join(', ')}:p);
   }
-  const api={suggest,suggestNumber,isHistorical,validPeriod,periodLabel,receiptHistory,linkedMaintenance,nextNumber,conflict,validateSelection,display,summaries,summaryHtml};
+  const api={suggest,suggestNumber,isHistorical,validPeriod,periodLabel,receiptHistory,linkedMaintenance,nextNumber,conflict,validateSelection,display,summaries,summaryHtml,downloadArchivedPdf};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.EchoConvenioRecibo=api;
 })(globalThis);
