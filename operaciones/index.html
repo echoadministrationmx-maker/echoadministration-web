@@ -227,7 +227,7 @@ details.acc[open] summary::before{content:'− '}
 <div class="toast" id="toast"></div>
 
 <script src="/operaciones/cobranza-report.js?v=20261016-fondo"></script>
-<script src="/operaciones/convenio-aplicacion.js?v=20261224c"></script>
+<script src="/operaciones/convenio-aplicacion.js?v=20261224d"></script>
 <script>
 const SB="https://nwqigjkmlkwyyblgqppm.supabase.co";
 const KEY="sb_publishable_Gscgjva4RQkFZfwANPpueg_rKfWJ_nU";
@@ -904,7 +904,7 @@ function reenviarComprobante(r){
     event.preventDefault();
     const button=$('rcEnviar');
     button.disabled=true;
-    if(await enviarRecibo(r.folio,$('rcCorreo').value.trim())){
+    if(await enviarRecibo(r.folio,$('rcCorreo').value.trim(),EchoConvenioRecibo.summaries(r.conceptos).length>0)){
       if(!button.isConnected)return;
       cerrarSheet();
       if(V==='recibos'){
@@ -1019,7 +1019,7 @@ async function abrirUnidad(u,convenioElegido=null){
     ${cvAviso?`<p class="sub" style="color:var(--warn)">${esc(cvAviso)}</p>`:''}
     ${convenio?`<div class="card tight" style="background:#EEF3FF;border-color:var(--accent);margin-top:13px">
       <div class="ihead"><h3>Convenio activo</h3><span class="pill p-blue">#${esc(convenio.id)}</span></div>
-      <div class="dl"><div><b>Acuerdo</b> ${money(convenio.monto_total)}</div><div><b>Abono pactado</b> ${money(convenio.abono_mensual)}</div></div>
+      <div class="dl"><div><b>Acuerdo</b> ${money(convenio.monto_total)}</div><div><b>Abono pactado</b> ${money(convenio.abono_mensual)}</div><div><b>Total abonado al convenio</b> ${money(convenio.pagado_bajo_convenio)}</div><div><b>Saldo restante</b> <strong>${money(convenio.saldo_convenio)}</strong></div></div>
       <div id="cvHistorial" style="margin-top:11px"></div>
       <div style="border-top:1px solid #BFDBFE;margin-top:13px;padding-top:12px">
         <h4 style="margin:0 0 8px">¿Qué mes del convenio pagó?</h4>
@@ -1124,6 +1124,7 @@ async function abrirUnidad(u,convenioElegido=null){
       area.innerHTML=`<div style="border:1px solid #BBF7D0;background:#F0FDF4;border-radius:9px;padding:13px;color:#166534">
         <b>✓ ${esc(EchoConvenioRecibo.periodLabel(duplicate.periodo)||'Abono')} ya está pagado</b>
         <div style="font-weight:700;margin-top:5px">Pago ${duplicate.numero} del convenio · ${money(duplicate.monto)}</div>
+        ${EchoConvenioRecibo.summaryHtml(duplicate.receipt.conceptos)}
         ${linked.length?`<div>Mantenimiento · ${money(linked.reduce((n,r)=>n+Number(r.total||0),0))}</div><div style="font-weight:700">Total registrado: ${money(total)}</div>`:''}
         <p class="sub" style="margin:8px 0">No necesitas volver a registrar este pago. Puedes recuperar los comprobantes aquí.</p>
         ${receipts.map((r,i)=>`<div style="background:white;padding:9px;border-radius:7px;margin-top:6px">
@@ -1137,7 +1138,7 @@ async function abrirUnidad(u,convenioElegido=null){
       area.querySelectorAll('[data-cv-resend]').forEach(b=>b.onclick=async()=>{
         const r=receipts[Number(b.dataset.cvResend)];
         if(!confirm('¿Reenviar el comprobante #'+r.folio+' a '+mail+'?'))return;
-        b.disabled=true;try{await enviarRecibo(r.folio,mail);}finally{b.disabled=false;}
+        b.disabled=true;try{await enviarRecibo(r.folio,mail,EchoConvenioRecibo.summaries(r.conceptos).length>0);}finally{b.disabled=false;}
       });
     }
     function renderMaintenance(periodo){
@@ -1310,7 +1311,7 @@ function zonaRecibo(u,d,conceptos,total){
     }
     if(!res?.ok){toast('No se pudo emitir.','err');button.disabled=false;button.textContent='Emitir comprobante';return;}
     D.rc=null;button.textContent='Comprobante #'+res.folio+' emitido';
-    try{abrirRecibo(res.folio,res.nombre,res.ident,res.fecha,cap,total,forma,res.convenio);}
+    try{abrirRecibo(res.folio,res.nombre,res.ident,res.fecha,Array.isArray(res.conceptos)?res.conceptos:cap,total,forma,res.convenio);}
     catch(e){toast('Comprobante emitido. Puedes abrirlo en Comprobantes emitidos.','err');}
     if(enviar&&correo)enviarRecibo(res.folio,correo);
     else if(enviar)toast('Sin correo: no se envió.','err');
@@ -1318,14 +1319,14 @@ function zonaRecibo(u,d,conceptos,total){
   };
 }
 function emitirAbonoConvenio(c){return abrirUnidad({id_residente:c.id_residente,ident:c.ident},c.id);}
-async function enviarRecibo(folio,correo){
+async function enviarRecibo(folio,correo,actualizado=false){
   try{
     const r=await fetch(`${SB}/functions/v1/enviar-recibo`,{method:'POST',
       headers:{'Content-Type':'application/json','apikey':KEY,'Authorization':'Bearer '+KEY},
-      body:JSON.stringify({p_user:C.p_user,p_password:C.p_password,folio,email_destino:correo})});
+      body:JSON.stringify({p_user:C.p_user,p_password:C.p_password,folio,email_destino:correo,reenviar_actualizado:actualizado})});
     const d=await r.json();
     const enviado=Boolean(r.ok&&d?.ok);
-    toast(enviado?('Comprobante #'+folio+' enviado'):'No se pudo enviar el correo.',enviado?'good':'err');
+    toast(enviado?(d.already_sent?'El comprobante #'+folio+' ya fue enviado a este correo.':'Comprobante #'+folio+' enviado'):'No se pudo enviar el correo.',enviado?'good':'err');
     return enviado;
   }catch(e){toast('No se pudo enviar el correo.','err');return false;}
 }
@@ -1359,6 +1360,7 @@ function abrirRecibo(folio,nombre,ident,fech,conceptos,total,forma,cv,copia=fals
   <div style="display:flex;justify-content:space-between;color:#4B5563;padding:4px 0">Subtotal<span>${tot}</span></div>
   <div style="display:flex;justify-content:space-between;font-size:19px;font-weight:700;color:#1E3A5F;border-top:1px solid #E5E7EB;padding-top:9px">Total<span>${tot}</span></div></div></div>
   <div class="inf"><div><b>Forma de Pago</b><br>${esc(forma)}</div><div><b>Método</b><br>Una sola exhibición</div><div><b>Moneda</b><br>Pesos mexicanos</div></div>
+  ${EchoConvenioRecibo.summaryHtml(conceptos)}
   ${(copia||abono)?'':`<div style="border:1px solid ${cv?'#BFDBFE':'#E5E7EB'};background:${cv?'#EFF6FF':'#fff'};border-radius:9px;padding:14px;margin-top:14px;font-size:13px">
     <b style="color:#1E40AF">Convenio activo: ${cv?'Sí':'No'}</b>
     ${cv?`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:5px 16px;margin-top:8px;color:#374151">
