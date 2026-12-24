@@ -126,6 +126,38 @@
     a.href=url;a.download=file.nombre;a.style.display='none';root.document.body.appendChild(a);a.click();a.remove();
     root.setTimeout(()=>root.URL.revokeObjectURL(url),1000);
   }
+  // Audit from existing payment and receipt rows. A gap is not proof of a new payment.
+  function reconciliation(c){
+    const history=Array.isArray(c.historial_conciliacion)?c.historial_conciliacion:[];
+    const receipts=Array.isArray(c.comprobantes_conciliacion)?c.comprobantes_conciliacion:[];
+    const disponible=Array.isArray(c.historial_conciliacion)&&Array.isArray(c.comprobantes_conciliacion);
+    const round=n=>Math.round(n*100)/100;
+    const abonos=round(history.reduce((n,g)=>n+Number(g.abono_historico||0),0));
+    const mantenimiento=round(history.reduce((n,g)=>n+Number(g.mantenimiento||0),0));
+    const comprobado=round(receipts.reduce((n,r)=>n+(r.conceptos||[]).filter(p=>p.tipo==='abono_convenio_aplicado'||p.tipo==='abono_convenio'||/^(Mantenimiento|Cuota)\b/i.test(String(p.c||''))).reduce((a,p)=>a+Number(p.m||0),0),0));
+    return {disponible,history,receipts,abonos,mantenimiento,comprobado,total:round(abonos+mantenimiento),diferencia:round(abonos+mantenimiento-comprobado)};
+  }
+  // Count identical copies once. Distinct concurrent agreements are excluded until allocation is clarified.
+  function portfolio(convenios){
+    const groups=new Map(),duplicates=new Map(),conflicts=new Set();
+    const active=(convenios||[]).filter(c=>c.estado==='activo');
+    for(const c of active){const k=String(c.id_residente);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);}
+    const counted=[];
+    const key=c=>JSON.stringify([String(c.monto_total),String(c.abono_mensual),c.fecha_inicio,c.fecha_fin,c.dia_pago,c.tipo,c.condiciones,c.notas]);
+    for(const [resident,items] of groups){
+      items.sort((a,b)=>Number(a.id)-Number(b.id));
+      const same=items.every(x=>key(x)===key(items[0]));
+      if(items.length>1){for(const c of items)duplicates.set(String(c.id),items.map(x=>x.id));}
+      if(!same){conflicts.add(resident);continue;}
+      counted.push(items[0]);
+    }
+    const round=n=>Math.round(n*100)/100;
+    return {units:groups.size,registered:active.length,counted,duplicates,conflicts,
+      acuerdo:round(counted.reduce((n,c)=>n+Number(c.monto_total||0),0)),
+      pagado:round(counted.reduce((n,c)=>n+Number(c.pagado_bajo_convenio||0),0)),
+      saldo:round(counted.reduce((n,c)=>n+Number(c.saldo_convenio||0),0)),
+      duplicateCopies:active.length-counted.length-[...conflicts].reduce((n,k)=>n+groups.get(k).length,0)};
+  }
   function display(concepts){
     const result=[],groups=new Map();
     for(const p of concepts||[]){
@@ -141,6 +173,6 @@
     }
     return result.map(p=>p.periodos?{...p,c:p.c+' · Aplicado a: '+p.periodos.join(', ')}:p);
   }
-  const api={suggest,suggestNumber,isHistorical,validPeriod,periodLabel,receiptHistory,linkedMaintenance,nextNumber,conflict,validateSelection,display,summaries,summaryHtml,downloadArchivedPdf};
+  const api={suggest,suggestNumber,isHistorical,validPeriod,periodLabel,receiptHistory,linkedMaintenance,nextNumber,conflict,validateSelection,display,summaries,summaryHtml,downloadArchivedPdf,reconciliation,portfolio};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.EchoConvenioRecibo=api;
 })(globalThis);

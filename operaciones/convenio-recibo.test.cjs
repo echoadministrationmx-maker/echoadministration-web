@@ -174,3 +174,22 @@ test('archived PDF download validates the file hash before exposing a download',
  const html=fs.readFileSync(__dirname+'/index.html','utf8');assert.match(html,/data-pdf-archivo/);assert.match(html,/pg_recibo_pdf_m80/);assert.match(html,/data-cv-pdf/);
  assert.match(fs.readFileSync(__dirname+'/reemitir-comprobantes.html','utf8'),/Descargar PDF archivado/);
 });
+test('portfolio excludes duplicate copies and flags conflicting active agreements without counting payments twice',()=>{
+ const base={id:10,id_residente:19,estado:'activo',monto_total:18763.8,abono_mensual:1886,fecha_inicio:'2026-11-14',pagado_bajo_convenio:3000,saldo_convenio:15763.8};
+ const another={...base,id:20,id_residente:20,monto_total:13500,abono_mensual:1000,pagado_bajo_convenio:5000,saldo_convenio:8500};
+ const p=A.portfolio([base,{...base,id:11},{...base,id:12},another]);
+ assert.equal(p.units,2);assert.equal(p.registered,4);assert.equal(p.duplicateCopies,2);assert.equal(p.acuerdo,32263.8);assert.equal(p.pagado,8000);assert.equal(p.saldo,24263.8);assert.deepEqual(p.duplicates.get('10'),[10,11,12]);
+ const q=A.portfolio([base,{...base,id:11,monto_total:19000},another]);assert.equal(q.conflicts.size,1);assert.equal(q.acuerdo,13500);
+});
+test('reconciliation flags recorded payments missing a corresponding receipt without counting reserve',()=>{
+ const c={historial_conciliacion:[{abono_historico:9500,mantenimiento:515}],comprobantes_conciliacion:[{conceptos:[{c:'Mantenimiento diciembre 2026',m:515},{c:'Fondo de reserva',m:1000}]}]};
+ const a=A.reconciliation(c);assert.equal(a.total,10015);assert.equal(a.comprobado,515);assert.equal(a.diferencia,9500);assert.equal(a.disponible,true);assert.equal(A.reconciliation({}).disponible,false);
+});
+test('registered agreement print discloses that it is an unsigned copy and separates the remaining balance',()=>{
+ const html=fs.readFileSync(__dirname+'/index.html','utf8');
+ const source=html.slice(html.indexOf('function imprimirConvenioRegistrado('),html.indexOf('function editarConvenio('));
+ let rendered='';const context=vm.createContext({window:{open:()=>({document:{write:s=>rendered=s,close(){}}})},esc:s=>String(s),money:n=>'$'+n,fecha:s=>String(s),toast(){}});
+ vm.runInContext(source,context);
+ context.imprimirConvenioRegistrado({id:4,ident:'M2-302',nombre:'Prueba',monto_total:13500,abono_mensual:1000,pagado_bajo_convenio:5000,saldo_convenio:8500,fecha_inicio:'2026-08-01'});
+ assert.match(rendered,/Monto acordado/);assert.match(rendered,/\$13500/);assert.match(rendered,/Saldo restante/);assert.match(rendered,/\$8500/);assert.match(rendered,/sin firma/);assert.match(rendered,/mantenimiento mensual se contabiliza por separado/);
+});
