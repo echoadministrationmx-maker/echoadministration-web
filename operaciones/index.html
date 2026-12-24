@@ -227,7 +227,7 @@ details.acc[open] summary::before{content:'− '}
 <div class="toast" id="toast"></div>
 
 <script src="/operaciones/cobranza-report.js?v=20261016-fondo"></script>
-<script src="/operaciones/convenio-aplicacion.js?v=20261224d"></script>
+<script src="/operaciones/convenio-aplicacion.js?v=20261224e"></script>
 <script>
 const SB="https://nwqigjkmlkwyyblgqppm.supabase.co";
 const KEY="sb_publishable_Gscgjva4RQkFZfwANPpueg_rKfWJ_nU";
@@ -869,7 +869,8 @@ async function vRecibos(){
         <p class="sub">${r.email_enviado_a?'Correo registrado de envío · '+esc(r.email_enviado_a):'Sin envío registrado'}</p>
         ${r.estado==='cancelado'?`<p class="sub">Cancelado por ${esc(r.cancelado_por)} el ${fecha(r.cancelado_at)} · ${esc(r.motivo_cancelacion)}</p>`:`
           <div class="acts">
-            <button class="btn sm" data-ver="${i}">Ver / Guardar PDF</button>
+            ${r.pdf_archivado?`<button class="btn sm" data-pdf-archivo="${i}">Descargar PDF archivado</button>`: ''}
+            <button class="btn ${r.pdf_archivado?'gh ':''}sm" data-ver="${i}">Ver / Guardar PDF</button>
             <button class="btn gh sm" data-reenviar="${i}">Reenviar por correo</button>
             <button class="btn gh sm" data-c="${i}">Cancelar recibo</button>
           </div>`}
@@ -881,6 +882,7 @@ async function vRecibos(){
   $('rcResultados').onclick=event=>{
     const button=event.target.closest('button');
     if(!button)return;
+    if(button.dataset.pdfArchivo!==undefined){descargarPdfArchivado(rs[Number(button.dataset.pdfArchivo)].folio,button);return;}
     if(button.dataset.ver!==undefined){
       const r=rs[Number(button.dataset.ver)];
       abrirRecibo(r.folio,r.nombre,r.ident,fecha(r.created_at),
@@ -890,6 +892,15 @@ async function vRecibos(){
     if(button.dataset.c!==undefined)cancelarRecibo(rs[Number(button.dataset.c)]);
   };
   render();
+}
+async function descargarPdfArchivado(folio,button){
+  if(button)button.disabled=true;
+  try{
+    const file=await rpc('pg_recibo_pdf_m80',{...C,p_folio:Number(folio)});
+    await EchoConvenioRecibo.downloadArchivedPdf(file);
+    toast('PDF #'+folio+' descargado','good');
+  }catch(e){toast(e.message||'No se pudo descargar el PDF archivado.','err');}
+  finally{if(button)button.disabled=false;}
 }
 function reenviarComprobante(r){
   sheet(`<h3>Reenviar comprobante #${esc(r.folio)}</h3>
@@ -1130,11 +1141,12 @@ async function abrirUnidad(u,convenioElegido=null){
         ${receipts.map((r,i)=>`<div style="background:white;padding:9px;border-radius:7px;margin-top:6px">
           <b>${i===0?'Convenio':'Mantenimiento'} · Folio #${esc(r.folio)} · ${money(r.total)}</b>
           <div class="sub">${r.email_enviado_a?'Enviado por correo':'Sin envío confirmado'}</div>
-          <div class="acts"><button class="btn gh sm" data-cv-open="${i}">Ver comprobante</button>${mail?`<button class="btn gh sm" data-cv-resend="${i}">Reenviar por correo</button>`:''}</div>
+          <div class="acts"><button class="btn gh sm" data-cv-open="${i}">Ver comprobante</button>${r.pdf_archivado?`<button class="btn sm" data-cv-pdf="${i}">Descargar PDF archivado</button>`:''}${mail?`<button class="btn gh sm" data-cv-resend="${i}">Reenviar por correo</button>`:''}</div>
         </div>`).join('')}
         <p class="sub" style="margin:8px 0 0">Para un pago nuevo, elige el mes que realmente pagó arriba.</p>
       </div>`;
       area.querySelectorAll('[data-cv-open]').forEach(b=>b.onclick=()=>openExisting({receipt:receipts[Number(b.dataset.cvOpen)]}));
+      area.querySelectorAll('[data-cv-pdf]').forEach(b=>b.onclick=()=>descargarPdfArchivado(receipts[Number(b.dataset.cvPdf)].folio,b));
       area.querySelectorAll('[data-cv-resend]').forEach(b=>b.onclick=async()=>{
         const r=receipts[Number(b.dataset.cvResend)];
         if(!confirm('¿Reenviar el comprobante #'+r.folio+' a '+mail+'?'))return;
